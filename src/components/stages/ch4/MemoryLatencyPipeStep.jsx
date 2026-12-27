@@ -1,0 +1,298 @@
+import { useState } from 'react';
+import {
+  CROSS_SM_SYNC_LADDER,
+  calcLittleLaw,
+  calcMultiSlotPipeline,
+} from '../../../data/ch4Benchmarks.js';
+import MathDeepDive from '../../MathDeepDive.jsx';
+import { FormulaBridge, FormulaDetailFold, FormulaStepCard } from '../../FormulaFlow.jsx';
+import Ch4FormulaLadder from './Ch4FormulaLadder.jsx';
+
+export default function MemoryLatencyPipeStep() {
+  const [inFlight, setInFlight] = useState(4096);
+  const [numSlots, setNumSlots] = useState(2);
+  const [tCompute, setTCompute] = useState(128);
+
+  const l4090 = calcLittleLaw({ peakBwGBs: 1008, latencyNs: 500, txBytes: 128, inFlight });
+  const l5090 = calcLittleLaw({ peakBwGBs: 1792, latencyNs: 500, txBytes: 128, inFlight });
+  const gainVs4090 = ((l5090.achievedBwGBs / l4090.achievedBwGBs) - 1) * 100;
+
+  const pipe = calcMultiSlotPipeline({ numSlots, tXfer: 64, tLat: 128, tCompute, numBlocks: 4 });
+  const maxTick = Math.max(1280, pipe.totalTicks);
+  const slotColors = ['#7ab3f8', '#52d1a0', '#b497f8', '#eab354'];
+
+  const padL = 78;
+  const plotW = 636;
+  const tx = (tick) => padL + (tick / maxTick) * plotW;
+
+  return (
+    <div className="stage-stack">
+      <Ch4FormulaLadder activeStage={4} />
+
+      <div className="amdahl-intro-grid">
+        <div className="amdahl-intro-card">
+          <strong style={{ color: '#7ab3f8' }}>① 为什么带宽暴涨 78%，代码却只快 4%？</strong>
+          就像快递车队车道加宽了一倍，可每趟在路上还是得开 500 纳秒。如果你<strong>同时只派出 4,096 个包裹在路上</strong>，再宽的高速也装不满！
+        </div>
+        <div className="amdahl-intro-card">
+          <strong style={{ color: '#eab354' }}>② 为什么教科书里的“双缓冲”还会卡顿？</strong>
+          理想双缓冲以为“上一块算完，下一块刚到”。现实显存往返延迟长达 192 ticks，<strong>2 个槽位很快全占满</strong>，第 3 块发不出去，硬生生卡出 64-tick 红气泡！
+        </div>
+        <div className="amdahl-intro-card">
+          <strong style={{ color: '#d4735e' }}>③ 片上累加器为什么逼出新硬件？</strong>
+          一块 <code>128×128×64</code> 分块总占 96 KiB，其中 <strong>FP32 累加器独占 64 KiB (66.7%)</strong>，挤爆通用寄存器——这才逼出 Blackwell 独立的 256 KiB TMEM。
+        </div>
+      </div>
+
+      {/* Lab A: Little's Law RTX 4090 vs 5090 */}
+      <div className="panel-box">
+        <div className="mono panel-kicker">实验 A · Little 定律：带宽涨了 77.8%，在途请求 N_o 不够就吃不满！</div>
+
+        <div className="ch4-stacked-wrap" style={{ marginBottom: 14 }}>
+          <div className="mono" style={{ fontSize: '0.73rem', color: 'var(--ink-muted)', marginBottom: 5 }}>
+            顺带看一眼 128×128×64 片上工作集（总 96 KiB）：
+          </div>
+          <div className="ch4-stacked-bar">
+            <div style={{ width: '16.65%', background: '#7ab3f8' }} />
+            <div style={{ width: '16.65%', background: '#52d1a0' }} />
+            <div style={{ width: '66.7%', background: '#d4735e' }} />
+          </div>
+          <div className="ch4-stacked-legend mono">
+            <span style={{ color: '#7ab3f8' }}>■ 输入 A_tile 16 KiB (16.7%)</span>
+            <span style={{ color: '#52d1a0' }}>■ 权重 B_tile 16 KiB (16.7%)</span>
+            <span style={{ color: '#d4735e' }}>■ FP32 累加器 64 KiB (66.7%)</span>
+          </div>
+        </div>
+
+        <div className="sub-toolbar">
+          <button type="button" className={`seg-btn ${inFlight === 2048 ? 'active' : ''}`} onClick={() => setInFlight(2048)}>
+            并发不足 (2,048)
+          </button>
+          <button type="button" className={`seg-btn ${inFlight === 4096 ? 'active' : ''}`} onClick={() => setInFlight(4096)}>
+            未调优旧核 (4,096)
+          </button>
+          <button type="button" className={`seg-btn ${inFlight === 7000 ? 'active' : ''}`} onClick={() => setInFlight(7000)}>
+            吃满 5090 (7,000)
+          </button>
+        </div>
+
+        <div className="vlm-slider-row">
+          <span className="mono">{`全卡同时在途读请求 N_o：${inFlight.toLocaleString()} 个（单事务 128 B · 延迟 500 ns）`}</span>
+          <input type="range" min="1000" max="9000" step="128" value={inFlight} onChange={(e) => setInFlight(Number(e.target.value))} />
+        </div>
+
+        <div className="ch4-bar-list" style={{ marginTop: 12 }}>
+          <div className="ch4-bar-row">
+            <div className="ch4-bar-meta">
+              <strong style={{ color: '#7ab3f8' }}>RTX 4090 (峰值 1,008 GB/s)</strong>
+              <span className="mono ch4-bar-sub">{`跑满需 N_o ≥ ${l4090.requiredNo.toLocaleString()} (${l4090.requiredKB.toFixed(1)} KB)`}</span>
+            </div>
+            <div className="ch4-bar-track">
+              <div className="ch4-bar-fill" style={{ width: `${(l4090.achievedBwGBs / 1792) * 100}%`, background: '#7ab3f8' }} />
+            </div>
+            <div className="ch4-bar-val mono">
+              <span>{`${l4090.achievedBwGBs.toFixed(1)} GB/s`}</span>
+              <span style={{ color: l4090.latencyBound ? '#eab354' : '#63d48c' }}>{`${l4090.utilPct.toFixed(0)}%`}</span>
+            </div>
+          </div>
+
+          <div className="ch4-bar-row">
+            <div className="ch4-bar-meta">
+              <strong style={{ color: '#52d1a0' }}>RTX 5090 (峰值 1,792 GB/s)</strong>
+              <span className="mono ch4-bar-sub">{`跑满需 N_o ≥ ${l5090.requiredNo.toLocaleString()} (${l5090.requiredKB.toFixed(1)} KB)`}</span>
+            </div>
+            <div className="ch4-bar-track">
+              <div className="ch4-bar-fill" style={{ width: `${(l5090.achievedBwGBs / 1792) * 100}%`, background: '#52d1a0' }} />
+            </div>
+            <div className="ch4-bar-val mono">
+              <span>{`${l5090.achievedBwGBs.toFixed(1)} GB/s`}</span>
+              <span style={{ color: l5090.latencyBound ? '#d4735e' : '#63d48c' }}>{`${l5090.utilPct.toFixed(0)}%`}</span>
+            </div>
+          </div>
+        </div>
+
+        <div className="lens-explain" style={{ marginTop: 10 }}>
+          <strong style={{ color: gainVs4090 < 20 ? '#d4735e' : '#63d48c' }}>
+            {`当前 5090 相对 4090 实测提速：+${gainVs4090.toFixed(1)}%`}
+          </strong>
+          <span>
+            {l5090.latencyBound
+              ? `（硬件理论高出 +77.8%，但因为 N_o = ${inFlight.toLocaleString()} < 7,000，卡在延迟受限区，白白闲置了 ${(1792 - l5090.achievedBwGBs).toFixed(0)} GB/s 带宽！）`
+              : '（在途请求已足够撑满物理管道，成功吃满 1,792 GB/s GDDR7 带宽！）'}
+          </span>
+        </div>
+      </div>
+
+      {/* Lab B: Multi-slot Async Pipeline Gantt */}
+      <div className="panel-box">
+        <div className="mono panel-kicker">实验 B · 多槽异步预取甘特图（4 个数据块 · 发射 64 + 飞行 128 = 延迟 192 ticks）</div>
+
+        <div className="sub-toolbar">
+          {[1, 2, 3, 4].map((s) => (
+            <button key={s} type="button" className={`seg-btn ${numSlots === s ? 'active' : ''}`} onClick={() => setNumSlots(s)}>
+              {`${s} 个槽位${s === 2 ? ' (双缓冲)' : s === 3 ? ' (三缓冲)' : ''}`}
+            </button>
+          ))}
+          <button type="button" className={`seg-btn ${tCompute === 128 ? 'active' : ''}`} onClick={() => setTCompute(128)}>
+            计算 t_c = 128
+          </button>
+          <button type="button" className={`seg-btn ${tCompute === 64 ? 'active' : ''}`} onClick={() => setTCompute(64)}>
+            算力翻倍 t_c = 64
+          </button>
+        </div>
+
+        <div className="svg-wrap wide-scroll" style={{ marginTop: 10 }}>
+          <svg viewBox="0 0 740 166" width="100%" role="img" aria-label="多槽异步搬移与计算重叠甘特图">
+            {[0, 320, 640, 960, 1280].filter((t) => t <= maxTick).map((tick) => (
+              <g key={tick}>
+                <line x1={tx(tick)} y1="18" x2={tx(tick)} y2="128" stroke="rgba(255,255,255,0.06)" />
+                <text x={tx(tick)} y="146" textAnchor="middle" fill="#8c8a85" fontSize="9.5" fontFamily="var(--mono)">{tick}</text>
+              </g>
+            ))}
+
+            <text x="68" y="42" textAnchor="end" fill="#a19f9a" fontSize="10" fontFamily="var(--mono)">DMA 发射</text>
+            <text x="68" y="76" textAnchor="end" fill="#a19f9a" fontSize="10" fontFamily="var(--mono)">数据在途</text>
+            <text x="68" y="110" textAnchor="end" fill="#a19f9a" fontSize="10" fontFamily="var(--mono)">矩阵计算</text>
+
+            {pipe.blocks.map((b) => {
+              const col = slotColors[b.slotIdx % slotColors.length];
+              return (
+                <g key={b.blockIdx}>
+                  {/* Issue bar */}
+                  <rect x={tx(b.issueStart)} y="26" width={Math.max(4, tx(b.issueEnd) - tx(b.issueStart))} height="24" fill={`${col}44`} stroke={col} strokeWidth="1" />
+                  <text x={(tx(b.issueStart) + tx(b.issueEnd)) / 2} y="42" textAnchor="middle" fill="#f2efe9" fontSize="9" fontFamily="var(--mono)">{`B${b.blockIdx}`}</text>
+
+                  {/* In-flight bar */}
+                  <rect x={tx(b.issueStart)} y="60" width={Math.max(4, tx(b.arriveAt) - tx(b.issueStart))} height="24" fill={`${col}1c`} stroke={col} strokeWidth="1" strokeDasharray="3 2" />
+                  <text x={(tx(b.issueStart) + tx(b.arriveAt)) / 2} y="76" textAnchor="middle" fill={col} fontSize="8.5" fontFamily="var(--mono)">{`S${b.slotIdx}`}</text>
+
+                  {/* Bubble before compute if any */}
+                  {b.bubbleTicks > 0 && (
+                    <rect
+                      x={tx(b.compStart - b.bubbleTicks)}
+                      y="94"
+                      width={Math.max(4, tx(b.compStart) - tx(b.compStart - b.bubbleTicks))}
+                      height="24"
+                      fill="rgba(212,115,94,0.34)"
+                      stroke="#d4735e"
+                      strokeWidth="1"
+                      strokeDasharray="3 2"
+                    />
+                  )}
+
+                  {/* Compute bar */}
+                  <rect x={tx(b.compStart)} y="94" width={Math.max(4, tx(b.compEnd) - tx(b.compStart))} height="24" fill={`${col}88`} stroke={col} strokeWidth="1.2" />
+                  <text x={(tx(b.compStart) + tx(b.compEnd)) / 2} y="110" textAnchor="middle" fill="#0b0b0c" fontSize="9" fontWeight="700" fontFamily="var(--mono)">{`B${b.blockIdx}`}</text>
+                </g>
+              );
+            })}
+
+            <text x={padL + plotW / 2} y="161" textAnchor="middle" fill="#8c8a85" fontSize="10">时钟周期（ticks）· 红色虚线框 = 计算核停机干等数据的气泡</text>
+          </svg>
+        </div>
+
+        <div className="vlm-kpi-grid">
+          <div className="vlm-kpi">
+            <div className="vlm-kpi-label">4 块总耗时</div>
+            <div className="vlm-kpi-val" style={{ color: pipe.totalBubbleTicks === 0 ? '#63d48c' : '#eab354' }}>
+              {`${pipe.totalTicks} ticks`}
+            </div>
+          </div>
+          <div className="vlm-kpi">
+            <div className="vlm-kpi-label">中途气泡停机</div>
+            <div className="vlm-kpi-val" style={{ color: pipe.totalBubbleTicks === 0 ? '#63d48c' : '#d4735e' }}>
+              {`${pipe.totalBubbleTicks} ticks`}
+            </div>
+          </div>
+          <div className="vlm-kpi">
+            <div className="vlm-kpi-label">理论零气泡最少槽位</div>
+            <div className="vlm-kpi-val" style={{ color: '#7ab3f8' }}>{`${pipe.minSlots} 槽`}</div>
+          </div>
+        </div>
+      </div>
+
+      {/* Cross-SM Sync Ladder + L2 Cache Illusion warning */}
+      <div className="panel-box">
+        <div className="mono panel-kicker">跨 SM 同步延迟实测阶梯（RTX PRO 6000，188 个 SM）</div>
+        <div className="ch4-bar-list">
+          {CROSS_SM_SYNC_LADDER.map((row) => (
+            <div key={row.id} className="ch4-bar-row">
+              <div className="ch4-bar-meta">
+                <strong style={{ color: row.color }}>{row.label}</strong>
+                <span className="mono ch4-bar-sub">{row.scope}</span>
+              </div>
+              <div className="ch4-bar-track">
+                <div className="ch4-bar-fill" style={{ width: `${Math.max(4, (row.ns / 1004) * 100)}%`, background: row.color }} />
+              </div>
+              <div className="ch4-bar-val mono">
+                <span>{`${row.ns} ns`}</span>
+                <span style={{ color: row.color }}>{row.ns >= 663 ? '硬地板' : ''}</span>
+              </div>
+            </div>
+          ))}
+        </div>
+        <div className="lens-explain" style={{ marginTop: 10 }}>
+          <strong style={{ color: '#eab354' }}>测速避坑 · L2 缓存假象（Address Reuse）：</strong>
+          <span>
+            现代 GPU 的 L2 Cache 高达 96 MB。如果循环测一个 32 MiB 权重层却一直复用同一块指针，Nsight Compute 会抓到 DRAM 真正读取只有 <strong>256 字节</strong>（全命中 L2 了！）。测真实带宽必须<strong>轮换大于 L2 的权重缓冲池</strong>。
+          </span>
+        </div>
+      </div>
+
+      <MathDeepDive
+        defaultOpen={false}
+        badge="可折叠 · 2 步公式链"
+        title="展开逐步数学式解析：Little 定律在途数 N_o 与最小槽位数 N_slots"
+      >
+        <div className="formula-flow">
+          <FormulaStepCard
+            step={1}
+            total={2}
+            title="内存系统的 Little 定律"
+            tone="#7ab3f8"
+            shapeTex={String.raw`N_o = \text{在途事务数}`}
+            tex={String.raw`\begin{aligned}
+R_{\mathrm{eff}} &\le \min\!\left(R_{\mathrm{peak}},\; \frac{N_o \times s}{L}\right) \\
+N_o &\ge \left\lceil \frac{R_{\mathrm{target}} \times L}{s} \right\rceil
+\end{aligned}`}
+            summary="在延迟 L 这段时间窗口内，全卡最多只能收割 N_o 个包裹（每个 s 字节）。物理带宽再宽，如果并发请求不够，实际吞吐就会被右边的分式死死按住。"
+            liveStrip={
+              <span className="mono">
+                {`当前 N_o=${inFlight}：窗口吞吐 ${l5090.windowBwGBs.toFixed(1)} GB/s（5090 峰值 1,792 GB/s 需 ≥7,000）`}
+              </span>
+            }
+          >
+            <FormulaDetailFold title="每个符号含义" tag="符号含义" tone="#7ab3f8" defaultOpen>
+              <div className="formula-subgrid">
+                <div className="formula-subcard"><div className="formula-subcard-title" style={{ color: '#7ab3f8' }}>R_peak, L</div>显存峰值带宽（如 1,792 GB/s）与一次读请求往返延迟（约 500 ns）。</div>
+                <div className="formula-subcard"><div className="formula-subcard-title" style={{ color: '#52d1a0' }}>s, N_o</div>每次缓存行事务字节数（128 B）与全芯片同时飞行中的未完成请求数。</div>
+              </div>
+            </FormulaDetailFold>
+          </FormulaStepCard>
+
+          <FormulaBridge
+            fromLabel="看清显存接口的飞行延迟"
+            toLabel="换算片上共享内存要开几个异步缓冲槽"
+            reason="一个槽位从发起预取到计算单元彻底算完释放，要被占用 (t_latency + t_c) 个周期；算力越快，需要的缓冲槽就越多。"
+            tone="#52d1a0"
+          />
+
+          <FormulaStepCard
+            step={2}
+            total={2}
+            title="零气泡异步缓冲最小槽位数"
+            tone="#52d1a0"
+            shapeTex={String.raw`N_{\mathrm{slots}} = \text{槽数}`}
+            tex={String.raw`N_{\mathrm{slots}} \ge \left\lceil \frac{t_{\mathrm{latency}} + t_c}{\max(t_{\mathrm{issue}}, t_c)} \right\rceil`}
+            summary="分子是单个槽位的完整占用周期（飞行延迟 192 + 计算时间 t_c），分母是稳态下新块发射/消化的节拍。算出来 2.5 必须向上取整成 3 槽——所以 2 槽双缓冲才会冒出 64-tick 红气泡；如果计算核翻倍到 t_c=64，立刻就要升到 4 槽！"
+            liveStrip={
+              <span className="mono">
+                {`当前：⌈(192 + ${tCompute}) ÷ max(64, ${tCompute})⌉ = ${pipe.minSlots} 槽`}
+              </span>
+            }
+          />
+        </div>
+      </MathDeepDive>
+    </div>
+  );
+}

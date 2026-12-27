@@ -1,0 +1,203 @@
+import { useState } from 'react';
+import { ArrowRight } from 'lucide-react';
+import {
+  CH7_NETWORK_LEDGER,
+  TRAIN_1024_SCALING,
+  calcYoungDaly,
+} from '../../../data/ch7Benchmarks.js';
+import MathDeepDive from '../../MathDeepDive.jsx';
+import { FormulaStepCard } from '../../FormulaFlow.jsx';
+import Ch7FormulaLadder from './Ch7FormulaLadder.jsx';
+
+export default function ClusterCheckpointStep({ onJumpChapter }) {
+  const [ckptMin, setCkptMin] = useState(1);
+  const [mtbfMin, setMtbfMin] = useState(1000);
+  const [intervalMin, setIntervalMin] = useState(45);
+
+  const yd = calcYoungDaly({ ckptMin, mtbfMin, restartMin: 5, intervalMin });
+
+  // SVG U-curve for Young-Daly loss% (interval 5 -> 160 min)
+  const padL = 52;
+  const padR = 20;
+  const padT = 22;
+  const padB = 38;
+  const W = 740 - padL - padR;
+  const H = 196 - padT - padB;
+  const maxI = 160;
+  const pts = [];
+  let maxLoss = 10;
+  for (let i = 5; i <= maxI; i += 5) {
+    const r = calcYoungDaly({ ckptMin, mtbfMin, restartMin: 5, intervalMin: i });
+    if (r.lossPct > maxLoss) maxLoss = r.lossPct;
+    pts.push({ i, loss: r.lossPct });
+  }
+  const yCeil = Math.min(40, Math.ceil(maxLoss * 1.1));
+  const sx = (i) => padL + (i / maxI) * W;
+  const sy = (l) => padT + H - (Math.min(l, yCeil) / yCeil) * H;
+  const pathD = pts.map((p, idx) => `${idx === 0 ? 'M' : 'L'}${sx(p.i).toFixed(1)},${sy(p.loss).toFixed(1)}`).join(' ');
+
+  const optClamped = Math.min(maxI, Math.max(5, yd.iStarMin));
+
+  return (
+    <div className="stage-stack">
+      <Ch7FormulaLadder activeStage={5} />
+
+      <div className="amdahl-intro-grid">
+        <div className="amdahl-intro-card">
+          <strong style={{ color: '#52d1a0' }}>① 1024 卡训练配 64 卡超节点有多香？</strong>
+          先在超节点里做完本域梯度预归约，跨超节点 <code>T_grad</code> 从 <strong>0.318 s</strong> 暴降到 <strong>0.069 s</strong>，整步从 <code>0.939 → 0.690 s</code>（<strong>吞吐 +36.1%</strong>）！
+        </div>
+        <div className="amdahl-intro-card">
+          <strong style={{ color: '#b497f8' }}>② 万卡训练为什么必须算“最优存档间隔”？</strong>
+          存太勤（每 5 分钟）浪费大量时间写磁盘；存太稀（每 3 小时）一坏卡半天白干！<strong>Young-Daly 公式</strong>精准找到两边损耗平衡的 U 型谷底。
+        </div>
+        <div className="amdahl-intro-card">
+          <strong style={{ color: '#eab354' }}>③ 第二幕「芯片与集群」圆满收官！</strong>
+          你已经打通了从单晶管焦耳 → 算子融合 → 超节点 → 万卡网络的完整物理底盘。第三幕将回到软件系统：把推理和训练真正做快做便宜！
+        </div>
+      </div>
+
+      {/* Lab A: 1024-GPU Supernode Scaling */}
+      <div className="panel-box">
+        <div className="mono panel-kicker">实验 A · 1024 卡训练 Qwen3-32B（TP8×DP128）：固定计算 0.621 s + 跨超节点 T_grad</div>
+        <div className="ch4-bar-list">
+          {TRAIN_1024_SCALING.map((r) => (
+            <div key={r.snode} className="ch4-bar-row">
+              <div className="ch4-bar-meta">
+                <strong style={{ color: r.snode === 64 ? '#63d48c' : 'var(--ink)' }}>{`${r.snode} 卡超节点 (${r.supernodes} 个)`}</strong>
+                <span className="mono ch4-bar-sub">{r.note}</span>
+              </div>
+              <div className="ch4-bar-track" style={{ display: 'flex' }}>
+                <div style={{ width: `${(r.fixedS / 0.939) * 100}%`, background: '#7ab3f8' }} />
+                <div style={{ width: `${(r.tGradS / 0.939) * 100}%`, background: r.snode === 8 ? '#d4735e' : '#52d1a0' }} />
+              </div>
+              <div className="ch4-bar-val mono">
+                <span style={{ color: r.snode === 64 ? '#63d48c' : 'var(--ink-subtle)' }}>{`${r.totalS.toFixed(3)} s`}</span>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Lab B: Young-Daly Optimal Checkpoint U-curve */}
+      <div className="panel-box">
+        <div className="mono panel-kicker">实验 B · Young-Daly 最优 Checkpoint 间隔 U 型曲线（重启固定 5 min）</div>
+        <div className="stage-grid-3">
+          <div className="vlm-slider-row">
+            <span className="mono">{`单次存档耗时 C：${ckptMin} min`}</span>
+            <input type="range" min="1" max="10" step="1" value={ckptMin} onChange={(e) => setCkptMin(Number(e.target.value))} />
+          </div>
+          <div className="vlm-slider-row">
+            <span className="mono">{`平均故障间隔 MTBF：${mtbfMin} min`}</span>
+            <input type="range" min="200" max="2000" step="100" value={mtbfMin} onChange={(e) => setMtbfMin(Number(e.target.value))} />
+          </div>
+          <div className="vlm-slider-row">
+            <span className="mono">{`当前设定间隔 I：${intervalMin} min`}</span>
+            <input type="range" min="5" max="160" step="5" value={intervalMin} onChange={(e) => setIntervalMin(Number(e.target.value))} />
+          </div>
+        </div>
+
+        <div className="svg-wrap wide-scroll" style={{ marginTop: 10 }}>
+          <svg viewBox="0 0 740 196" width="100%" role="img" aria-label="Young-Daly 检查点时间损耗率 U 型曲线">
+            {[0, 40, 80, 120, 160].map((tick) => (
+              <g key={tick}>
+                <line x1={sx(tick)} y1={padT} x2={sx(tick)} y2={196 - padB} stroke="rgba(255,255,255,0.06)" />
+                <text x={sx(tick)} y={196 - padB + 15} textAnchor="middle" fill="#8c8a85" fontSize="9.5" fontFamily="var(--mono)">{`${tick}m`}</text>
+              </g>
+            ))}
+            <line x1={padL} y1={padT} x2={padL} y2={196 - padB} stroke="rgba(255,255,255,0.28)" />
+            <line x1={padL} y1={196 - padB} x2={740 - padR} y2={196 - padB} stroke="rgba(255,255,255,0.28)" />
+
+            <path d={pathD} fill="none" stroke="#b497f8" strokeWidth="2.2" />
+            <circle cx={sx(optClamped)} cy={sy(yd.optLossPct)} r="5" fill="#63d48c" stroke="#0b0b0c" strokeWidth="1.4" />
+            <text x={Math.min(700, Math.max(padL + 60, sx(optClamped)))} y={sy(yd.optLossPct) - 10} textAnchor="middle" fill="#63d48c" fontSize="9.5" fontFamily="var(--mono)">
+              {`最优 I*=${yd.iStarMin.toFixed(1)}m`}
+            </text>
+            <line x1={sx(intervalMin)} y1={padT} x2={sx(intervalMin)} y2={196 - padB} stroke="#eab354" strokeDasharray="3 3" />
+            <text x={padL + W / 2} y={189} textAnchor="middle" fill="#a19f9a" fontSize="10">Checkpoint 保存间隔 I（纵轴为时间损耗率 %）</text>
+          </svg>
+        </div>
+
+        <div className="vlm-kpi-grid">
+          <div className="vlm-kpi">
+            <div className="vlm-kpi-label">最优间隔 I* = √(2·C·MTBF)</div>
+            <div className="vlm-kpi-val" style={{ color: '#63d48c' }}>{`${yd.iStarMin.toFixed(1)} min`}</div>
+          </div>
+          <div className="vlm-kpi">
+            <div className="vlm-kpi-label">当前间隔损耗率</div>
+            <div className="vlm-kpi-val" style={{ color: '#eab354' }}>{`${yd.lossPct.toFixed(2)}%`}</div>
+          </div>
+          <div className="vlm-kpi">
+            <div className="vlm-kpi-label">有效训练进度占比</div>
+            <div className="vlm-kpi-val" style={{ color: '#7ab3f8' }}>{`${yd.effPct.toFixed(2)}%`}</div>
+          </div>
+        </div>
+      </div>
+
+      <MathDeepDive
+        defaultOpen={false}
+        badge="可折叠 · 1 步公式"
+        title="展开逐步数学式解析：Young-Daly 最优间隔推导"
+      >
+        <div className="formula-flow">
+          <FormulaStepCard
+            step={1}
+            total={1}
+            title="时间损耗率与求导极小值"
+            tone="#b497f8"
+            shapeTex={String.raw`I^* = 44.7\text{ min}`}
+            tex={String.raw`\begin{aligned}
+\epsilon(I) &= \frac{C}{I} + \frac{1}{\mathrm{MTBF}}\left(\frac{I}{2} + R\right) \\
+I^* &= \sqrt{2 \cdot C \cdot \mathrm{MTBF}}
+\end{aligned}`}
+            summary="左边 C/I 是存档开销（I 越小越疼），右边 I/(2·MTBF) 是故障平均丢掉半个周期的重算开销（I 越大越疼）。令导数为 0，立刻解出几何平均谷底！"
+            liveStrip={<span className="mono">{`√(2 × ${ckptMin} × ${mtbfMin}) = ${yd.iStarMin.toFixed(1)} min`}</span>}
+          />
+        </div>
+      </MathDeepDive>
+
+      {/* Default-Open Chapter 7 Ledger */}
+      <MathDeepDive
+        defaultOpen
+        badge="默认展开 · 第 7 章收官速查表"
+        title="8 大数据中心网络瓶颈与破局手段总表（Part 2 完结）"
+      >
+        <div className="svg-wrap wide-scroll">
+          <table className="vlm-compare-table compact-ledger">
+            <thead>
+              <tr>
+                <th>技术 / 机制</th>
+                <th>解决什么病</th>
+                <th>原书核心数字</th>
+                <th>核心代价 / 约束</th>
+              </tr>
+            </thead>
+            <tbody>
+              {CH7_NETWORK_LEDGER.map((r) => (
+                <tr key={r.tech}>
+                  <td><strong>{r.tech}</strong></td>
+                  <td>{r.problem}</td>
+                  <td className="mono">{r.num}</td>
+                  <td style={{ color: 'var(--ink-muted)' }}>{r.tradeoff}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+
+        <div className="ch4-next-bridge">
+          <div>
+            <strong>进入第三幕 · 第 8 章《推理优化》</strong>
+            <div style={{ fontSize: '0.82rem', color: 'var(--ink-muted)' }}>
+              第二幕「芯片与集群」（Ch4–Ch7）全部打通！接下来回到线上业务最前线：Continuous Batching、PagedAttention、前缀复用与推测解码怎么让推理又快又省？
+            </div>
+          </div>
+          <button type="button" className="capsule-btn" onClick={() => onJumpChapter('ch8')}>
+            <span>前往第 8 章</span>
+            <ArrowRight size={13} />
+          </button>
+        </div>
+      </MathDeepDive>
+    </div>
+  );
+}
