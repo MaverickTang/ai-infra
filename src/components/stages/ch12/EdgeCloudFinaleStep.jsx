@@ -6,7 +6,7 @@ import {
   calcEdgeCloud20Rounds,
 } from '../../../data/ch12Benchmarks.js';
 import MathDeepDive from '../../MathDeepDive.jsx';
-import { FormulaStepCard } from '../../FormulaFlow.jsx';
+import { FormulaDetailFold, FormulaStepCard } from '../../FormulaFlow.jsx';
 import Ch12FormulaLadder from './Ch12FormulaLadder.jsx';
 
 export default function EdgeCloudFinaleStep({ onJumpChapter }) {
@@ -38,18 +38,12 @@ export default function EdgeCloudFinaleStep({ onJumpChapter }) {
     <div className="stage-stack">
       <Ch12FormulaLadder activeStage={5} />
 
-      <div className="amdahl-intro-grid">
-        <div className="amdahl-intro-card">
-          <strong style={{ color: '#63d48c' }}>① 端 / 边 / 云 20 轮谁赢了？</strong>
-          端侧手机 <strong>64.0 s（超 45s 期限淘汰！）</strong>；附近工作站（边缘）最快仅 <strong>11.0 s（1.81 kJ）</strong>；云端 H100 为 <strong>31.6 s（1.12 kJ）</strong>——两者达标，<strong>按低能耗选云端！</strong>
-        </div>
-        <div className="amdahl-intro-card">
-          <strong style={{ color: '#eab354' }}>② 为什么云上行无限快也追不上边缘？</strong>
-          理论下界下云端不含上传仍有 <strong>11.6 s &gt; 11.0 s</strong>（每轮 <code>0.2 s</code> RTT 多等了 0.1 s，吃掉 H100 省下的 0.064 s）！若按实验 8-1 实测 <strong>2.83×</strong> 固定开销放大，上行超过 <code>73 Mbit/s</code> 云端才反超！
-        </div>
-        <div className="amdahl-intro-card">
-          <strong style={{ color: '#d4735e' }}>③ 断连时有没有存进度生死攸关！</strong>
-          云端断连 1 次（恢复 1s）：保留前 9 轮进度只重做第 10 轮 → <strong>34.2 s ✓</strong>；若全丢 10 轮 → <strong>48.3 s ✗（直接超期！）</strong>。
+      <div className="step-lead" style={{ '--lead-tone': '#d4735e' }}>
+        <p>
+          收官决选 20 轮截图 Agent（45 s 期限）：手机端侧跑 <strong>64.0 s</strong> 直接淘汰；附近边缘工作站最快（<strong>11.0 s · 1.81 kJ</strong>）；云端 H100 为 <strong>31.6 s · 1.12 kJ</strong>（省电胜出！）。哪怕云上行无限快，每轮多出的 0.1 s RTT 仍让它有 <strong>11.6 s</strong> 的下界；而且网速上下波动时，慢速轮次拖慢的时间总比快速轮次省下的更多。
+        </p>
+        <div className="step-lead-meta">
+          <span>概念速记：下方 KPI 的 <strong>Jensen 惩罚</strong> 指“速率波动时，慢速轮次拖慢的时间大于快速轮次省下的时间”——同样平均 <code>8 Mb/s</code>，一半 <code>6 Mb/s</code> + 一半 <code>10 Mb/s</code> 总耗时反而多出 <code>1.1 s</code>。</span>
         </div>
       </div>
 
@@ -114,7 +108,7 @@ export default function EdgeCloudFinaleStep({ onJumpChapter }) {
           </div>
           <div className="vlm-kpi">
             <div className="vlm-kpi-label">附近工作站 (边缘)</div>
-            <div className="vlm-kpi-val" style={{ color: res.nearOk ? '#52d1a0' : '#d4735e' }}>{`${res.nearS.toFixed(1)} s ✓`}</div>
+            <div className="vlm-kpi-val" style={{ color: res.nearOk ? '#52d1a0' : '#d4735e' }}>{`${res.nearS.toFixed(1)} s ${res.nearOk ? '✓' : '✗'}`}</div>
           </div>
           <div className="vlm-kpi">
             <div className="vlm-kpi-label">云端 H100</div>
@@ -135,9 +129,19 @@ export default function EdgeCloudFinaleStep({ onJumpChapter }) {
             title="云端 20 轮时间模型与波动惩罚"
             tone="#7ab3f8"
             shapeTex={String.raw`b_{\min} = 3.83\text{ Mb/s}`}
-            tex={String.raw`T_{\mathrm{cloud}}(b) = 11.6 + \frac{128}{b}, \qquad T = 11.6 + \sum_{i=1}^{20}\frac{6.4}{b_i}`}
+            tex={String.raw`\begin{aligned}
+T_{\mathrm{cloud}}(b) &= 11.6 + \frac{128}{b} \\
+T &= 11.6 + \sum_{i=1}^{20}\frac{6.4}{b_i}
+\end{aligned}`}
             summary="10 轮 6 Mb/s + 10 轮 10 Mb/s 的平均速率虽仍是 8 Mb/s，但因时间与速率成反比，总耗时反而拖慢到 28.7 s（比恒定 8 Mb/s 的 27.6 s 更慢）！"
-          />
+          >
+            <FormulaDetailFold title="11.6 s 和 128 Mbit 分别是怎么算出来的？" tag="算例拆账" tone="#7ab3f8" defaultOpen={false}>
+              <ul>
+                <li><code>11.6 s</code>：不含图片上传的 20 轮固定开销（每轮 RTT + H100 生成下界）。只要云端上行速率满足 <code>11.6 + 128/b ≤ 45</code>，解出达标门槛 <code>b<sub>min</sub> = 3.83 Mbit/s</code>。</li>
+                <li><code>128 Mbit</code>：20 轮 × <code>0.8 MB/轮</code> × <code>8 bit/B</code>。由于 <code>1/b</code> 是凸函数（慢一截多花的秒数大于快一截省下的秒数），计算平均值时必须按<strong>调和平均</strong>而不是算术平均。</li>
+              </ul>
+            </FormulaDetailFold>
+          </FormulaStepCard>
         </div>
       </MathDeepDive>
 

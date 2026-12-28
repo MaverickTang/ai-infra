@@ -196,7 +196,7 @@ export default function HardwareDualMapStep() {
   const mTeal = `sys-teal-${uid}`;
   const mGreen = `sys-green-${uid}`;
 
-  const [sub, setSub] = useState(4); // Default highlight step 5: FFN biggest bottleneck!
+  const [sub, setSub] = useState(0); // Start from step 1 to build the mental model progressively
   const [autoPlay, setAutoPlay] = useState(false);
 
   useEffect(() => {
@@ -243,10 +243,13 @@ export default function HardwareDualMapStep() {
 
   return (
     <div className="stage-stack">
-      <div className="editorial-callout" style={{ margin: 0 }}>
-        <strong>先看清全局画面（衔接 LLM 底座第 7 章）：</strong>
-        下面把「大模型算什么（上方算法流程图）」和「电脑里哪块硬件在搬数据（下方完整硬件图）」上下叠在一起。
-        默认停在第 5 微步（最堵车的 FFN 搬权重），你可以点微步按钮亲眼看 1 个新字是怎么从硬盘、CPU 一路跑到 GPU 里卡在显存公路上的。
+      <div className="step-lead" style={{ '--lead-tone': '#7ab3f8' }}>
+        <p>
+          把刚才的「仓库 + 传送带 + 车间」放回真实电脑：上方看算法正在算哪一步，下方看数据正经哪条公路搬进 GPU。从 <strong>第 1 微步</strong> 逐格点到 <strong>第 5 微步</strong>（最堵车的 FFN 搬权重），亲眼看 1 个新字怎么跑通全链路。
+        </p>
+        <div className="step-lead-meta">
+          <span>示例口径：本节用轻量的 <code>14B 量化 @ 24 GB 卡</code> 建立直觉；第 3～5 节切回原书主算例 <code>Llama-70B @ H100 80 GB</code>；第 6 节切到实测样本 <code>Qwen3-8B @ RTX PRO 6000</code>。</span>
+        </div>
       </div>
 
       {/* Sub-step controls */}

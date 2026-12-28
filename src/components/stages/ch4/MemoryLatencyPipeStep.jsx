@@ -29,18 +29,14 @@ export default function MemoryLatencyPipeStep() {
     <div className="stage-stack">
       <Ch4FormulaLadder activeStage={4} />
 
-      <div className="amdahl-intro-grid">
-        <div className="amdahl-intro-card">
-          <strong style={{ color: '#7ab3f8' }}>① 为什么带宽暴涨 78%，代码却只快 4%？</strong>
-          就像快递车队车道加宽了一倍，可每趟在路上还是得开 500 纳秒。如果你<strong>同时只派出 4,096 个包裹在路上</strong>，再宽的高速也装不满！
-        </div>
-        <div className="amdahl-intro-card">
-          <strong style={{ color: '#eab354' }}>② 为什么教科书里的“双缓冲”还会卡顿？</strong>
-          理想双缓冲以为“上一块算完，下一块刚到”。现实显存往返延迟长达 192 ticks，<strong>2 个槽位很快全占满</strong>，第 3 块发不出去，硬生生卡出 64-tick 红气泡！
-        </div>
-        <div className="amdahl-intro-card">
-          <strong style={{ color: '#d4735e' }}>③ 片上累加器为什么逼出新硬件？</strong>
-          一块 <code>128×128×64</code> 分块总占 96 KiB，其中 <strong>FP32 累加器独占 64 KiB (66.7%)</strong>，挤爆通用寄存器——这才逼出 Blackwell 独立的 256 KiB TMEM。
+      <div className="step-lead" style={{ '--lead-tone': '#7ab3f8' }}>
+        <p>
+          带宽暴涨 78% 却只快 4%，是因为每趟数据在路上还得飞 <strong>500 ns</strong>——并发在途包裹不够根本填不满管道，片上双缓冲槽位不够也会卡出 64-tick 气泡。下面按三关拆解：<strong>① 在途并发</strong> → <strong>② 异步槽位</strong> → <strong>③ 跨 SM 同步硬地板</strong>。
+        </p>
+        <div className="step-lead-meta">
+          <span><code>Little 定律</code>= 管道里必须同时飞着的字节数 = 带宽 × 延迟</span>
+          <span><code>TMEM（张量内存）</code>= Blackwell 新增 256 KiB 专用片上累加器空间</span>
+          <span><code>DMA</code>= 不占计算核的异步数据搬运引擎</span>
         </div>
       </div>
 
@@ -123,8 +119,11 @@ export default function MemoryLatencyPipeStep() {
         </div>
       </div>
 
-      {/* Lab B: Multi-slot Async Pipeline Gantt */}
+      {/* Transition to Lab B */}
       <div className="panel-box">
+        <p style={{ margin: '0 0 10px', fontSize: '0.8rem', color: 'var(--ink-muted)', lineHeight: 1.55 }}>
+          从「宏观并发填满管道」推进到「单 SM 片上槽位排班」：就算总在途量够了，如果共享内存里只有 2 个槽位，数据还在飞、旧槽还没腾出来，计算核照样得停机等气泡。
+        </p>
         <div className="mono panel-kicker">实验 B · 多槽异步预取甘特图（4 个数据块 · 发射 64 + 飞行 128 = 延迟 192 ticks）</div>
 
         <div className="sub-toolbar">
@@ -211,9 +210,12 @@ export default function MemoryLatencyPipeStep() {
         </div>
       </div>
 
-      {/* Cross-SM Sync Ladder + L2 Cache Illusion warning */}
+      {/* Transition to Lab C */}
       <div className="panel-box">
-        <div className="mono panel-kicker">跨 SM 同步延迟实测阶梯（RTX PRO 6000，188 个 SM）</div>
+        <p style={{ margin: '0 0 10px', fontSize: '0.8rem', color: 'var(--ink-muted)', lineHeight: 1.55 }}>
+          走出单个 SM：当所有 188 个 SM 需要对齐进度时，跨芯片信号必须走物理连线，还会遇到测速时 L2 缓存骗人的常见陷阱。
+        </p>
+        <div className="mono panel-kicker">实验 C · 跨 SM 同步延迟实测阶梯（RTX PRO 6000，188 个 SM）</div>
         <div className="ch4-bar-list">
           {CROSS_SM_SYNC_LADDER.map((row) => (
             <div key={row.id} className="ch4-bar-row">
@@ -262,7 +264,7 @@ N_o &\ge \left\lceil \frac{R_{\mathrm{target}} \times L}{s} \right\rceil
               </span>
             }
           >
-            <FormulaDetailFold title="每个符号含义" tag="符号含义" tone="#7ab3f8" defaultOpen>
+            <FormulaDetailFold title="每个符号含义" tag="符号含义" tone="#7ab3f8" defaultOpen={false}>
               <div className="formula-subgrid">
                 <div className="formula-subcard"><div className="formula-subcard-title" style={{ color: '#7ab3f8' }}>R_peak, L</div>显存峰值带宽（如 1,792 GB/s）与一次读请求往返延迟（约 500 ns）。</div>
                 <div className="formula-subcard"><div className="formula-subcard-title" style={{ color: '#52d1a0' }}>s, N_o</div>每次缓存行事务字节数（128 B）与全芯片同时飞行中的未完成请求数。</div>
@@ -271,11 +273,11 @@ N_o &\ge \left\lceil \frac{R_{\mathrm{target}} \times L}{s} \right\rceil
           </FormulaStepCard>
 
           <FormulaBridge
-            fromLabel="看清显存接口的飞行延迟"
-            toLabel="换算片上共享内存要开几个异步缓冲槽"
-            reason="一个槽位从发起预取到计算单元彻底算完释放，要被占用 (t_latency + t_c) 个周期；算力越快，需要的缓冲槽就越多。"
-            tone="#52d1a0"
-          />
+            from="看清显存接口的飞行延迟"
+            to="换算片上共享内存要开几个异步缓冲槽"
+          >
+            一个槽位从发起预取到计算单元彻底算完释放，要被占用 (t_latency + t_c) 个周期；算力越快，需要的缓冲槽就越多。
+          </FormulaBridge>
 
           <FormulaStepCard
             step={2}
@@ -283,14 +285,23 @@ N_o &\ge \left\lceil \frac{R_{\mathrm{target}} \times L}{s} \right\rceil
             title="零气泡异步缓冲最小槽位数"
             tone="#52d1a0"
             shapeTex={String.raw`N_{\mathrm{slots}} = \text{槽数}`}
-            tex={String.raw`N_{\mathrm{slots}} \ge \left\lceil \frac{t_{\mathrm{latency}} + t_c}{\max(t_{\mathrm{issue}}, t_c)} \right\rceil`}
+            tex={String.raw`\begin{aligned}
+N_{\mathrm{slots}} &\ge \left\lceil \frac{t_{\mathrm{latency}} + t_c}{\max(t_{\mathrm{issue}}, t_c)} \right\rceil
+\end{aligned}`}
             summary="分子是单个槽位的完整占用周期（飞行延迟 192 + 计算时间 t_c），分母是稳态下新块发射/消化的节拍。算出来 2.5 必须向上取整成 3 槽——所以 2 槽双缓冲才会冒出 64-tick 红气泡；如果计算核翻倍到 t_c=64，立刻就要升到 4 槽！"
             liveStrip={
               <span className="mono">
                 {`当前：⌈(192 + ${tCompute}) ÷ max(64, ${tCompute})⌉ = ${pipe.minSlots} 槽`}
               </span>
             }
-          />
+          >
+            <FormulaDetailFold title="为什么算力翻倍反而要更多缓冲槽？" tag="反直觉追问" tone="#52d1a0" defaultOpen={false}>
+              <div className="formula-subgrid">
+                <div className="formula-subcard"><div className="formula-subcard-title" style={{ color: '#eab354' }}>分子：单槽被锁死时长</div>槽位从发出 DMA 到计算核读完释放要占用 <code>192 + t_c</code> 个周期。</div>
+                <div className="formula-subcard"><div className="formula-subcard-title" style={{ color: '#52d1a0' }}>分母：发射/消化节拍</div><code>t_c</code> 变短到 <code>64</code> 后，每 64 周期就吐完 1 块，而显存飞行时间仍是 <code>192</code>，必须多留 <code>4</code> 个槽位排成接力队！</div>
+              </div>
+            </FormulaDetailFold>
+          </FormulaStepCard>
         </div>
       </MathDeepDive>
     </div>

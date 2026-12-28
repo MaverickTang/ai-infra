@@ -178,6 +178,57 @@ for (const file of files) {
       fail(`${rel}: KaTeX parse error in "${expr}" -> ${err.message}`);
     }
   }
+
+  // 3b. Gate 1: forbid legacy FormulaBridge props (fromLabel/toLabel/reason/tone)
+  const bridgeRe = /<FormulaBridge\b[\s\S]*?>/g;
+  let bm;
+  while ((bm = bridgeRe.exec(content)) !== null) {
+    const tag = bm[0];
+    const badProp = tag.match(/\b(fromLabel|toLabel|reason|tone)\s*=/);
+    if (badProp) {
+      const ln = content.slice(0, bm.index).split('\n').length;
+      fail(`${rel}:${ln}: <FormulaBridge> uses forbidden legacy prop "${badProp[1]}=" (use from/to/children)`);
+    }
+  }
+
+  // 3c. Gate 2: forbid legacy FormulaDetailFold label= prop (must use title=)
+  const foldRe = /<FormulaDetailFold\b[\s\S]*?>/g;
+  let fm;
+  while ((fm = foldRe.exec(content)) !== null) {
+    if (/\blabel\s*=/.test(fm[0])) {
+      const ln = content.slice(0, fm.index).split('\n').length;
+      fail(`${rel}:${ln}: <FormulaDetailFold> uses forbidden prop "label=" (use title=)`);
+    }
+  }
+
+  // 3d. Gate 3: forbid bare <> Fragment inside .map(...) callback
+  const mapFragRe = /\.map\s*\(\s*(?:\([^)]*\)|[A-Za-z_$][\w$]*)\s*=>\s*(?:\(\s*<>|<>|\{[\s\S]{0,400}?return\s*\(?\s*<>)/g;
+  let mm;
+  while ((mm = mapFragRe.exec(content)) !== null) {
+    const ln = content.slice(0, mm.index).split('\n').length;
+    fail(`${rel}:${ln}: bare <> Fragment inside .map() callback (use <Fragment key={...}>)`);
+  }
+
+  // 3e. Gate 4: forbid raw LaTeX source leakage outside String.raw`...`
+  const stripped = content.replace(/String\.raw`[\s\S]*?`/g, (s) => s.replace(/[^\n]/g, ' '));
+  const leakRe = /_\{\x27|\\frac\{|\\mathrm\{/g;
+  let lm;
+  while ((lm = leakRe.exec(stripped)) !== null) {
+    const ln = stripped.slice(0, lm.index).split('\n').length;
+    fail(`${rel}:${ln}: possible raw LaTeX source leakage "${lm[0]}" outside String.raw`);
+  }
+
+  // 3f. Gate 5: forbid wide single-line display KaTeX (>45 chars without aligned/cases/array)
+  const texRe = /\btex=\{\s*String\.raw`([\s\S]*?)`\s*\}/g;
+  let tm;
+  while ((tm = texRe.exec(content)) !== null) {
+    const expr = tm[1];
+    const cleanLen = expr.replace(/\s+/g, '').length;
+    if (cleanLen > 45 && !/\\begin\{(aligned|cases|array)\}/.test(expr)) {
+      const ln = content.slice(0, tm.index).split('\n').length;
+      fail(`${rel}:${ln}: wide single-line display KaTeX (${cleanLen} chars without aligned/cases/array): ${expr.trim().slice(0, 60)}`);
+    }
+  }
 }
 
 // 4. Numerical verification against Chapter 1 exact book numbers

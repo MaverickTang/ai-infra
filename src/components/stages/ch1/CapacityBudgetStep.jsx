@@ -37,6 +37,15 @@ export default function CapacityBudgetStep() {
     <div className="stage-stack">
       <Ch1FormulaLadder activeStage={3} />
 
+      <div className="step-lead" style={{ '--lead-tone': '#7ab3f8' }}>
+        <p>
+          从这一节起切到原书主力算例 <strong>DeepSeek-R1-Distill-Llama-70B @ H100 80 GB</strong>。动手算速度之前先查生死线：模型权重、全员历史 KV 与临时工作区三笔账加起来，到底塞不塞得进这张卡？
+        </p>
+        <div className="step-lead-meta">
+          <span>口径对照：本节 <code>73.73 GB</code> 是含分组缩放因子与 BF16 保留层的精确体积；第 4～5 节做心算直觉时取 <code>70 GB</code> 近似（<code>70B × 1 B</code>），两者结论完全一致。</span>
+        </div>
+      </div>
+
       {/* Interactive Controls */}
       <div className="panel-box">
         <div className="ctrl-grid">

@@ -158,7 +158,10 @@ export default function RealCalibrationStep({ onJumpChapter }) {
             title="物理极限校准公式：MFU 与 MBU"
             tone="#63d48c"
             shapeTex={String.raw`\le 100\%`}
-            tex={String.raw`\mathrm{MFU} = \frac{F}{\Pi \times T_{\mathrm{actual}}}, \qquad \mathrm{MBU} = \frac{R}{\beta \times T_{\mathrm{actual}}}`}
+            tex={String.raw`\begin{aligned}
+\mathrm{MFU} &= \frac{F}{\Pi \times T_{\mathrm{actual}}} \\
+\mathrm{MBU} &= \frac{R}{\beta \times T_{\mathrm{actual}}}
+\end{aligned}`}
             summary="分母 Π × T_actual 是“假设显卡 100% 满负荷跑这段真实时间，本该干完的活”；拿分子“实际干完的有效活 F（或有效搬运 R）”除以它，就得到你真正发挥出了几成硬件功力！"
             liveStrip={<span className="mono">{`当前：MBU = (15.442 ÷ 1792 s⁻¹) ÷ ${(activeStage.tpotMs / 1000).toFixed(5)} s = 8.62 ÷ ${activeStage.tpotMs.toFixed(2)} = ${activeStage.mbuPct.toFixed(1)}%`}</span>}
           >

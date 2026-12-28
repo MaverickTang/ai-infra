@@ -1,4 +1,4 @@
-import MathTex from '../../MathTex.jsx';
+import SlimFormulaLadder from '../../SlimFormulaLadder.jsx';
 
 const STAGES = [
   {
@@ -79,51 +79,5 @@ const STAGES = [
 ];
 
 export default function Ch4FormulaLadder({ activeStage }) {
-  const current = STAGES.find((s) => s.id === activeStage) || STAGES[0];
-
-  return (
-    <div className="ch1-ladder">
-      <div className="ch1-ladder-head mono">
-        <span>公式递进阶梯（Ch4 · 能耗 → 木桶 → 量化 → 延迟流水 → 封装与选型）</span>
-        <span style={{ color: current.tone, fontWeight: 600 }}>{`当前进度：${current.tag} / 5`}</span>
-      </div>
-
-      <div className="ch1-ladder-grid ch2-ladder-grid">
-        {STAGES.map((st) => {
-          const isDone = st.id < activeStage;
-          const isCur = st.id === activeStage;
-          return (
-            <div
-              key={st.id}
-              className="ch1-ladder-card"
-              style={{
-                background: isCur ? st.bg : isDone ? '#141418' : '#0f0f11',
-                borderColor: isCur ? st.border : isDone ? 'rgba(99,212,140,0.3)' : 'rgba(255,255,255,0.08)',
-                opacity: !isCur && !isDone ? 0.6 : 1,
-              }}
-            >
-              <div className="ch1-ladder-card-top mono">
-                <span style={{ color: isCur ? st.tone : isDone ? '#63d48c' : 'var(--ink-subtle)', fontWeight: isCur ? 700 : 500 }}>
-                  {`${st.tag} · ${st.name}`}
-                </span>
-                <span style={{ color: isCur ? st.tone : isDone ? '#63d48c' : 'var(--ink-subtle)', fontSize: '0.68rem' }}>
-                  {isCur ? '★ 新加' : isDone ? '✓ 已有' : '待加'}
-                </span>
-              </div>
-              <div className="formula-ladder-tex" style={{ color: isCur ? '#f2efe9' : 'var(--ink-muted)' }}>
-                <MathTex tex={st.tex} />
-              </div>
-              <div className="mono ch1-ladder-shape">{st.shape}</div>
-            </div>
-          );
-        })}
-      </div>
-
-      <div className="ch1-ladder-delta">
-        <span><strong style={{ color: 'var(--ink-muted)' }}>承接：</strong>{current.delta.kept}</span>
-        <span><strong style={{ color: current.tone }}>新增：</strong>{current.delta.added}</span>
-        <span className="mono" style={{ color: '#f2efe9' }}>{`结果：${current.delta.outShape}`}</span>
-      </div>
-    </div>
-  );
+  return <SlimFormulaLadder stages={STAGES} activeStage={activeStage} />;
 }

@@ -6,7 +6,7 @@ import {
   calcYoungDaly,
 } from '../../../data/ch7Benchmarks.js';
 import MathDeepDive from '../../MathDeepDive.jsx';
-import { FormulaStepCard } from '../../FormulaFlow.jsx';
+import { FormulaDetailFold, FormulaStepCard } from '../../FormulaFlow.jsx';
 import Ch7FormulaLadder from './Ch7FormulaLadder.jsx';
 
 export default function ClusterCheckpointStep({ onJumpChapter }) {
@@ -37,24 +37,19 @@ export default function ClusterCheckpointStep({ onJumpChapter }) {
   const pathD = pts.map((p, idx) => `${idx === 0 ? 'M' : 'L'}${sx(p.i).toFixed(1)},${sy(p.loss).toFixed(1)}`).join(' ');
 
   const optClamped = Math.min(maxI, Math.max(5, yd.iStarMin));
+  const optOutOfRange = yd.iStarMin > maxI;
+  const optDotLoss = optOutOfRange
+    ? calcYoungDaly({ ckptMin, mtbfMin, restartMin: 5, intervalMin: optClamped }).lossPct
+    : yd.optLossPct;
 
   return (
     <div className="stage-stack">
       <Ch7FormulaLadder activeStage={5} />
 
-      <div className="amdahl-intro-grid">
-        <div className="amdahl-intro-card">
-          <strong style={{ color: '#52d1a0' }}>① 1024 卡训练配 64 卡超节点有多香？</strong>
-          先在超节点里做完本域梯度预归约，跨超节点 <code>T_grad</code> 从 <strong>0.318 s</strong> 暴降到 <strong>0.069 s</strong>，整步从 <code>0.939 → 0.690 s</code>（<strong>吞吐 +36.1%</strong>）！
-        </div>
-        <div className="amdahl-intro-card">
-          <strong style={{ color: '#b497f8' }}>② 万卡训练为什么必须算“最优存档间隔”？</strong>
-          存太勤（每 5 分钟）浪费大量时间写磁盘；存太稀（每 3 小时）一坏卡半天白干！<strong>Young-Daly 公式</strong>精准找到两边损耗平衡的 U 型谷底。
-        </div>
-        <div className="amdahl-intro-card">
-          <strong style={{ color: '#eab354' }}>③ 第二幕「芯片与集群」圆满收官！</strong>
-          你已经打通了从单晶管焦耳 → 算子融合 → 超节点 → 万卡网络的完整物理底盘。第三幕将回到软件系统：把推理和训练真正做快做便宜！
-        </div>
+      <div className="step-lead" style={{ '--lead-tone': '#b497f8' }}>
+        <p>
+          把视野拉远到千卡与万卡：给 1,024 卡训练配上 <strong>64 卡超节点</strong>后，域内预归约把跨超节点同步从 <strong>0.318 s 砍到 0.069 s</strong>（整步吞吐 <strong>+36.1%</strong>）；而规模越大越要防硬件故障——<strong>Young-Daly 公式</strong>精准算出“存太勤拖慢进度、存太稀返工惨重”的 U 型谷底最优间隔。第二幕「芯片与集群」至此收官，下一站进入推理与训练软件系统。
+        </p>
       </div>
 
       {/* Lab A: 1024-GPU Supernode Scaling */}
@@ -99,6 +94,16 @@ export default function ClusterCheckpointStep({ onJumpChapter }) {
 
         <div className="svg-wrap wide-scroll" style={{ marginTop: 10 }}>
           <svg viewBox="0 0 740 196" width="100%" role="img" aria-label="Young-Daly 检查点时间损耗率 U 型曲线">
+            {[0, 0.25, 0.5, 0.75, 1].map((frac) => {
+              const val = yCeil * frac;
+              const y = sy(val);
+              return (
+                <g key={frac}>
+                  <line x1={padL} y1={y} x2={740 - padR} y2={y} stroke="rgba(255,255,255,0.06)" />
+                  <text x={padL - 8} y={y + 3.5} textAnchor="end" fill="#8c8a85" fontSize="9.5" fontFamily="var(--mono)">{`${val.toFixed(0)}%`}</text>
+                </g>
+              );
+            })}
             {[0, 40, 80, 120, 160].map((tick) => (
               <g key={tick}>
                 <line x1={sx(tick)} y1={padT} x2={sx(tick)} y2={196 - padB} stroke="rgba(255,255,255,0.06)" />
@@ -109,9 +114,16 @@ export default function ClusterCheckpointStep({ onJumpChapter }) {
             <line x1={padL} y1={196 - padB} x2={740 - padR} y2={196 - padB} stroke="rgba(255,255,255,0.28)" />
 
             <path d={pathD} fill="none" stroke="#b497f8" strokeWidth="2.2" />
-            <circle cx={sx(optClamped)} cy={sy(yd.optLossPct)} r="5" fill="#63d48c" stroke="#0b0b0c" strokeWidth="1.4" />
-            <text x={Math.min(700, Math.max(padL + 60, sx(optClamped)))} y={sy(yd.optLossPct) - 10} textAnchor="middle" fill="#63d48c" fontSize="9.5" fontFamily="var(--mono)">
-              {`最优 I*=${yd.iStarMin.toFixed(1)}m`}
+            <circle cx={sx(optClamped)} cy={sy(optDotLoss)} r="5" fill="#63d48c" stroke="#0b0b0c" strokeWidth="1.4" />
+            <text
+              x={optOutOfRange ? sx(optClamped) - 8 : Math.min(685, Math.max(padL + 60, sx(optClamped)))}
+              y={Math.max(padT + 12, sy(optDotLoss) - 10)}
+              textAnchor={optOutOfRange ? 'end' : 'middle'}
+              fill="#63d48c"
+              fontSize="9.5"
+              fontFamily="var(--mono)"
+            >
+              {optOutOfRange ? `最优 I*=${yd.iStarMin.toFixed(1)}m →` : `最优 I*=${yd.iStarMin.toFixed(1)}m`}
             </text>
             <line x1={sx(intervalMin)} y1={padT} x2={sx(intervalMin)} y2={196 - padB} stroke="#eab354" strokeDasharray="3 3" />
             <text x={padL + W / 2} y={189} textAnchor="middle" fill="#a19f9a" fontSize="10">Checkpoint 保存间隔 I（纵轴为时间损耗率 %）</text>
@@ -152,7 +164,30 @@ I^* &= \sqrt{2 \cdot C \cdot \mathrm{MTBF}}
 \end{aligned}`}
             summary="左边 C/I 是存档开销（I 越小越疼），右边 I/(2·MTBF) 是故障平均丢掉半个周期的重算开销（I 越大越疼）。令导数为 0，立刻解出几何平均谷底！"
             liveStrip={<span className="mono">{`√(2 × ${ckptMin} × ${mtbfMin}) = ${yd.iStarMin.toFixed(1)} min`}</span>}
-          />
+          >
+            <FormulaDetailFold title="逐符号拆解（含 R 定义）+ 当前参数实算验算" tag="求导寻优" tone="#b497f8" defaultOpen={false}>
+              <div className="formula-subgrid">
+                <div className="formula-subcard">
+                  <div className="formula-subcard-title" style={{ color: '#b497f8' }}>C（单次存档耗时）与 I（存档间隔）</div>
+                  每跑 <code>I</code> 分钟停下来写一次 Checkpoint（耗时 <code>C</code> 分钟），因此正常存档的时间损耗率是 <code>C ÷ I</code>。
+                </div>
+                <div className="formula-subcard">
+                  <div className="formula-subcard-title" style={{ color: '#eab354' }}>MTBF（平均故障间隔）与 I/2（平均白干量）</div>
+                  假设故障随机均匀落在两次存档之间，每次坏卡平均丢掉<strong>半个间隔</strong>（<code>I/2</code> 分钟）的进度，乘上故障频率 <code>1/MTBF</code> 即重算损耗。
+                </div>
+                <div className="formula-subcard">
+                  <div className="formula-subcard-title" style={{ color: '#52d1a0' }}>R（重启恢复时间 Restart time）</div>
+                  故障发生后重新拉起集群、加载最近存档所需的固定耗时（本实验固定取 <strong><code>R = 5 min</code></strong>）。它是常数，对 <code>I</code> 求导时消失，不影响最优间隔 <code>I*</code>，但会抬高总损耗底线。
+                </div>
+              </div>
+              <p>
+                <strong>当前代入（C = {ckptMin}m, MTBF = {mtbfMin}m, R = 5m, I = {intervalMin}m）：</strong>
+                存档损耗 = <code>{ckptMin}/{intervalMin} = {((ckptMin / intervalMin) * 100).toFixed(2)}%</code>；
+                故障重算+重启损耗 = <code>({intervalMin / 2} + 5)/{mtbfMin} = {(((intervalMin / 2 + 5) / mtbfMin) * 100).toFixed(2)}%</code>；
+                合计损耗 <strong>{yd.lossPct.toFixed(2)}%</strong>（最优谷底 <code>I* = √(2×{ckptMin}×{mtbfMin}) = {yd.iStarMin.toFixed(1)} min</code> 时为 <strong>{yd.optLossPct.toFixed(2)}%</strong>）。
+              </p>
+            </FormulaDetailFold>
+          </FormulaStepCard>
         </div>
       </MathDeepDive>
 

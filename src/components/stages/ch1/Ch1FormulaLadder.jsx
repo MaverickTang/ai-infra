@@ -1,4 +1,4 @@
-import MathTex from '../../MathTex.jsx';
+import SlimFormulaLadder from '../../SlimFormulaLadder.jsx';
 
 const STAGES = [
   {
@@ -64,56 +64,5 @@ const STAGES = [
 ];
 
 export default function Ch1FormulaLadder({ activeStage }) {
-  const current = STAGES.find((s) => s.id === activeStage) || STAGES[0];
-
-  return (
-    <div className="ch1-ladder">
-      <div className="ch1-ladder-head mono">
-        <span>公式递进阶梯（Ch1 · 装得下 → 算下界 → 找拐点 → 验实测）</span>
-        <span style={{ color: current.tone, fontWeight: 600 }}>{`当前进度：${current.tag} / 6`}</span>
-      </div>
-
-      <div className="ch1-ladder-grid">
-        {STAGES.map((st) => {
-          const isDone = st.id < activeStage;
-          const isCur = st.id === activeStage;
-          return (
-            <div
-              key={st.id}
-              className="ch1-ladder-card"
-              style={{
-                background: isCur ? st.bg : isDone ? '#141418' : '#0f0f11',
-                borderColor: isCur ? st.border : isDone ? 'rgba(99,212,140,0.3)' : 'rgba(255,255,255,0.08)',
-                opacity: !isCur && !isDone ? 0.6 : 1,
-              }}
-            >
-              <div className="ch1-ladder-card-top mono">
-                <span style={{ color: isCur ? st.tone : isDone ? '#63d48c' : 'var(--ink-subtle)', fontWeight: isCur ? 700 : 500 }}>
-                  {`${st.tag} · ${st.name}`}
-                </span>
-                <span style={{ color: isCur ? st.tone : isDone ? '#63d48c' : 'var(--ink-subtle)', fontSize: '0.68rem' }}>
-                  {isCur ? '★ 新加' : isDone ? '✓ 已有' : '待加'}
-                </span>
-              </div>
-              <div className="formula-ladder-tex" style={{ color: isCur ? '#f2efe9' : 'var(--ink-muted)' }}>
-                <MathTex tex={st.tex} />
-              </div>
-              <div className="mono ch1-ladder-shape">{st.shape}</div>
-            </div>
-          );
-        })}
-      </div>
-
-      <div className="ch1-ladder-delta">
-        <strong style={{ color: current.tone }}>本步递进拆解：</strong>
-        <span>保留 </span>
-        <span style={{ color: '#f2efe9' }}>{current.delta.kept}</span>
-        <span>；</span>
-        <strong style={{ color: current.tone }}>新加 </strong>
-        <span style={{ color: '#f2efe9' }}>{current.delta.added}</span>
-        <span> → </span>
-        <span className="mono" style={{ fontSize: '0.8rem', color: '#63d48c' }}>{current.delta.outShape}</span>
-      </div>
-    </div>
-  );
+  return <SlimFormulaLadder stages={STAGES} activeStage={activeStage} gridClass="ch1-ladder-grid" />;
 }

@@ -11,6 +11,14 @@ import MathDeepDive from '../../MathDeepDive.jsx';
 import { FormulaBridge, FormulaDetailFold, FormulaStepCard } from '../../FormulaFlow.jsx';
 import Ch4FormulaLadder from './Ch4FormulaLadder.jsx';
 
+const STEP_SHORT_META = {
+  fma16: { title: '乘加 FMA', sub: '算术核心内' },
+  near_sram: { title: '近端 SRAM', sub: '贴核 · 百 KB' },
+  l2_sram: { title: 'L2 Cache', sub: '片上 · 数十 MB' },
+  hbm2: { title: '片外 HBM2', sub: '封装内堆栈' },
+  lpddr: { title: '板载 LPDDR', sub: '主板走线' },
+};
+
 export default function EnergyPowerWallStep() {
   const [batch, setBatch] = useState(1);
   const [kvLenK, setKvLenK] = useState(8);
@@ -24,28 +32,131 @@ export default function EnergyPowerWallStep() {
   const e5090 = calcEnergyPerStep(RTX_POWER_COMPARE[1]);
   const savePct = ((e4090 - e5090) / e4090) * 100;
 
+  let domLabel = `权重搬运主导 (${energy.pctWeight.toFixed(0)}%)`;
+  let domColor = '#d4735e';
+  if (energy.jKv >= energy.jWeight && energy.jKv >= energy.jCompute) {
+    domLabel = `KV 搬运主导 (${energy.pctKv.toFixed(0)}%)`;
+    domColor = '#7ab3f8';
+  } else if (energy.jCompute >= energy.jWeight) {
+    domLabel = `矩阵计算主导 (${energy.pctCompute.toFixed(0)}%)`;
+    domColor = '#63d48c';
+  }
+
   return (
     <div className="stage-stack">
       <Ch4FormulaLadder activeStage={1} />
 
-      <div className="amdahl-intro-grid">
-        <div className="amdahl-intro-card">
-          <strong style={{ color: '#d4735e' }}>① 为什么芯片第一课先算“焦耳”？</strong>
-          前 3 章证明了搬数据比做算术慢。从电学物理看更夸张：芯片里搬运 1 字节要给长导线充放电，<strong>耗的电比算 1 次乘加贵几十上百倍</strong>。
-        </div>
-        <div className="amdahl-intro-card">
-          <strong style={{ color: '#eab354' }}>② 知道能耗账本有什么用？</strong>
-          它直接解释两件事：为什么芯片必须把小缓存（SRAM）贴在炉灶边、以及为什么 H100 的 <strong>700W 散热上限</strong>不让算力和带宽同时跑满。
-        </div>
-        <div className="amdahl-intro-card">
-          <strong style={{ color: '#63d48c' }}>③ 它怎么决定真实设计？</strong>
-          单用户 Decode 时 <strong>90% 的电都烧在搬权重</strong>上；只有把批大小拉到 <code>B ≥ 33</code>，计算耗电才会反超权重搬运！
+      <div className="step-lead" style={{ '--lead-tone': '#d4735e' }}>
+        <p>
+          上方系统图里每一块硬件都标上了实测耗电：从片外 HBM 搬 1 个 BF16 数字耗的电，够核心做 <strong>42 次乘加</strong>——单用户 Decode 时整整 90% 的电都烧在搬权重上，连 700 W 散热天花板也不允许算力和带宽同时跑满。
+        </p>
+        <div className="step-lead-meta">
+          <span><code>pJ（皮焦）</code>= 10⁻¹² 焦耳，衡量单次操作的微电量</span>
+          <span><code>TDP（热设计功耗）</code>= 芯片散热上限瓦数（W = J/s）</span>
+          <span><code>DVFS（动态调压调频）</code>= 撞功耗墙时同步降压降频省电</span>
         </div>
       </div>
 
       {/* Lab A: 7nm Energy Ruler + Qwen3-8B Joule Ledger */}
       <div className="panel-box">
         <div className="mono panel-kicker">实验 A · 7nm 能耗标尺（搬 1 个 BF16 数字 vs 做 1 次乘加）</div>
+        {(() => {
+          const hbmItem = ENERGY_LADDER_7NM.find((i) => i.id === 'hbm2');
+          const lpddrItem = ENERGY_LADDER_7NM.find((i) => i.id === 'lpddr');
+          const stepHeights = [50, 56, 64, 72, 82];
+          const baselineY = 114;
+          const cardW = 120;
+          const gap = 24;
+          const startX = 22;
+          return (
+            <div className="svg-wrap wide-scroll" style={{ marginBottom: 12 }}>
+              <svg viewBox="0 0 740 132" width="100%" role="img" aria-label="7nm 芯片物理距离与搬运能耗阶梯图">
+                <defs>
+                  <marker id="ch4-energy-arrow-hbm" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto">
+                    <path d="M0,1 L7,4 L0,7 z" fill="#d4735e" />
+                  </marker>
+                  <marker id="ch4-energy-arrow-lpddr" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto">
+                    <path d="M0,1 L7,4 L0,7 z" fill="#eab354" />
+                  </marker>
+                </defs>
+
+                <rect x="0" y="0" width="740" height="132" fill="#0f0f11" stroke="rgba(255,255,255,0.08)" strokeWidth="1" />
+
+                {/* Curved arc: FMA -> HBM2 */}
+                {hbmItem && (
+                  <g>
+                    <path
+                      d="M 82 60 Q 293 6 504 38"
+                      fill="none"
+                      stroke="#d4735e"
+                      strokeWidth="1.6"
+                      strokeDasharray="4 3"
+                      markerEnd="url(#ch4-energy-arrow-hbm)"
+                    />
+                    <rect x="200" y="6" width="186" height="18" rx="9" fill="#0f0f11" stroke="#d4735e" strokeWidth="1" />
+                    <text x="293" y="18" textAnchor="middle" fill="#d4735e" fontSize="9.2" fontWeight="600" fontFamily="var(--mono)">
+                      {`到 HBM2：${hbmItem.ratio.toFixed(1)}× 乘加能耗`}
+                    </text>
+                  </g>
+                )}
+
+                {/* Curved arc: HBM2 -> LPDDR */}
+                {lpddrItem && (
+                  <g>
+                    <path
+                      d="M 526 38 Q 592 8 656 28"
+                      fill="none"
+                      stroke="#eab354"
+                      strokeWidth="1.5"
+                      strokeDasharray="4 3"
+                      markerEnd="url(#ch4-energy-arrow-lpddr)"
+                    />
+                    <rect x="540" y="6" width="104" height="18" rx="9" fill="#0f0f11" stroke="#eab354" strokeWidth="1" />
+                    <text x="592" y="18" textAnchor="middle" fill="#eab354" fontSize="9.2" fontWeight="600" fontFamily="var(--mono)">
+                      {`主板 ${lpddrItem.ratio.toFixed(0)}×`}
+                    </text>
+                  </g>
+                )}
+
+                {/* 5 ascending physical-distance steps from real ENERGY_LADDER_7NM */}
+                {ENERGY_LADDER_7NM.map((item, idx) => {
+                  const x = startX + idx * (cardW + gap);
+                  const h = stepHeights[idx] || 60;
+                  const yTop = baselineY - h;
+                  const cx = x + cardW / 2;
+                  const meta = STEP_SHORT_META[item.id] || { title: item.label, sub: item.place };
+                  const pjStr = item.pjPerBf16.toFixed(item.pjPerBf16 >= 100 ? 0 : item.pjPerBf16 >= 10 ? 1 : 2);
+                  const ratioStr = item.ratio.toFixed(item.ratio >= 100 ? 0 : item.ratio >= 10 ? 1 : 2);
+                  return (
+                    <g key={item.id}>
+                      <rect x={x} y={yTop} width={cardW} height={h} fill="#18181d" stroke={item.color} strokeWidth="1.2" opacity="0.96" />
+                      <rect x={x} y={yTop} width={cardW} height="3" fill={item.color} />
+                      <text x={cx} y={yTop + 17} textAnchor="middle" fill={item.color} fontSize="10.2" fontWeight="600">
+                        {meta.title}
+                      </text>
+                      <text x={cx} y={yTop + 31} textAnchor="middle" fill="#f2efe9" fontSize="9" fontFamily="var(--mono)">
+                        {`${pjStr} pJ · ${ratioStr}×`}
+                      </text>
+                      <text x={cx} y={yTop + 44} textAnchor="middle" fill="#a19f9a" fontSize="8.5">
+                        {meta.sub}
+                      </text>
+                      {idx < ENERGY_LADDER_7NM.length - 1 && (
+                        <text x={x + cardW + gap / 2} y={baselineY - 22} textAnchor="middle" fill="#6c6a66" fontSize="11">
+                          →
+                        </text>
+                      )}
+                    </g>
+                  );
+                })}
+
+                {/* Distance progression axis */}
+                <line x1="22" y1="115" x2="718" y2="115" stroke="rgba(255,255,255,0.12)" strokeWidth="1" />
+                <text x="24" y="126" fill="#a19f9a" fontSize="8.5">物理离核越近（μm · 电容极小）</text>
+                <text x="716" y="126" textAnchor="end" fill="#a19f9a" fontSize="8.5">物理离核越远（mm → cm · 搬运电容剧增）</text>
+              </svg>
+            </div>
+          );
+        })()}
         <div className="ch4-bar-list">
           {ENERGY_LADDER_7NM.map((item) => {
             const logWidth = Math.max(8, (Math.log10(item.ratio + 0.5) / Math.log10(214)) * 100);
@@ -105,8 +216,8 @@ export default function EnergyPowerWallStep() {
           </div>
           <div className="vlm-kpi">
             <div className="vlm-kpi-label">当前能耗主矛盾</div>
-            <div className="vlm-kpi-val" style={{ color: batch >= energy.bFlipCeil ? '#63d48c' : '#d4735e' }}>
-              {batch >= energy.bFlipCeil ? '计算 ≥ 权重搬运' : '权重搬运主导'}
+            <div className="vlm-kpi-val" style={{ color: domColor }}>
+              {domLabel}
             </div>
           </div>
         </div>
@@ -185,7 +296,7 @@ B_E^* &= \left\lceil \frac{E_{\mathrm{move}}(W)}{e_{\mathrm{FLOP}} \times F_{\ma
               </span>
             }
           >
-            <FormulaDetailFold title="逐个符号与 ÷ / × / ⌈·⌉ 含义" tag="符号含义" tone="#d4735e" defaultOpen>
+            <FormulaDetailFold title="逐个符号与 ÷ / × / ⌈·⌉ 含义" tag="符号含义" tone="#d4735e">
               <div className="formula-subgrid">
                 <div className="formula-subcard"><div className="formula-subcard-title" style={{ color: '#d4735e' }}>V_W × e_HBM</div>搬运权重字节数 × 每字节能耗（31.76 pJ/B），<code>×</code> 算出搬一遍权重总共烧多少焦耳（0.481 J）。</div>
                 <div className="formula-subcard"><div className="formula-subcard-title" style={{ color: '#63d48c' }}>e_FLOP × F_tok</div>每 FLOP 能耗（0.75 pJ）× 单 Token 运算量（19.97 GFLOPs）= 0.015 J/token。</div>
@@ -196,11 +307,11 @@ B_E^* &= \left\lceil \frac{E_{\mathrm{move}}(W)}{e_{\mathrm{FLOP}} \times F_{\ma
           </FormulaStepCard>
 
           <FormulaBridge
-            fromLabel="算完单次任务的焦耳账"
-            toLabel="放大到整张卡每秒的瓦特（W）功耗墙"
-            reason="焦耳/秒就是瓦特。芯片散热上限 TDP 是死线，HBM 显存先吃走一部分功率后，剩下的才能分给算力核心。"
-            tone="#eab354"
-          />
+            from="算完单次任务的焦耳账"
+            to="放大到整张卡每秒的瓦特（W）功耗墙"
+          >
+            焦耳/秒就是瓦特。芯片散热上限 TDP 是死线，HBM 显存先吃走一部分功率后，剩下的才能分给算力核心。
+          </FormulaBridge>
 
           <FormulaStepCard
             step={2}
@@ -227,11 +338,11 @@ f / f_0 &\approx \left(\frac{b}{e_{\mathrm{FLOP}}}\right)^{1/3}
           </FormulaStepCard>
 
           <FormulaBridge
-            fromLabel="看清瞬时功率（W）"
-            toLabel="换算完成一次工作的真实电量（J）"
-            reason="瓦特只是水龙头流速，真正决定电费账单的是水龙头开了多久。"
-            tone="#52d1a0"
-          />
+            from="看清瞬时功率（W）"
+            to="换算完成一次工作的真实电量（J）"
+          >
+            瓦特只是水龙头流速，真正决定电费账单的是水龙头开了多久。
+          </FormulaBridge>
 
           <FormulaStepCard
             step={3}
@@ -239,14 +350,37 @@ f / f_0 &\approx \left(\frac{b}{e_{\mathrm{FLOP}}}\right)^{1/3}
             title="每步推理真实耗电（功率 × 时间）"
             tone="#52d1a0"
             shapeTex={String.raw`E = \text{焦耳 (J)}`}
-            tex={String.raw`E_{\mathrm{step}} = \bar{P} \times T_{\mathrm{step}}`}
+            tex={String.raw`\begin{aligned}
+E_{\mathrm{step}} &= \bar{P} \times T_{\mathrm{step}}
+\end{aligned}`}
             summary="虽然 RTX 5090 功率是 4090 的 1.28 倍，但它用 1.78 倍带宽把干活时间压到了 56%，一乘起来单步耗电反而少了 28.2%。"
             liveStrip={
               <span className="mono">
                 {`4090: 450×0.01622 = ${e4090.toFixed(2)} J vs 5090: 575×0.00912 = ${e5090.toFixed(2)} J（省 ${savePct.toFixed(1)}%）`}
               </span>
             }
-          />
+          >
+            <FormulaDetailFold
+              title="每个符号含义与“高功耗卡反而更省电”手算核对"
+              tag="符号 + 反直觉"
+              tone="#52d1a0"
+              defaultOpen={false}
+            >
+              <div className="formula-subgrid">
+                <div className="formula-subcard">
+                  <div className="formula-subcard-title" style={{ color: '#eab354' }}>P̄（平均功率 W）</div>
+                  单位 <code>W = J/s</code>，可以理解成水龙头的瞬时流速：每秒钟往外流走多少焦耳电量。
+                </div>
+                <div className="formula-subcard">
+                  <div className="formula-subcard-title" style={{ color: '#7ab3f8' }}>T_step（单步耗时 s）</div>
+                  水龙头开了多久。功率再高，只要能靠更高带宽把干活时间压短更多，总电量反而更少。
+                </div>
+              </div>
+              <p>
+                <strong>RTX 4090 vs 5090 手算核对：</strong>4090 <code>450 W × 0.01622 s = {e4090.toFixed(2)} J</code>；5090 <code>575 W × 0.00912 s = {e5090.toFixed(2)} J</code>——高了 125 W，但时间压到 56%，每生成一个字反而<strong>省电 {savePct.toFixed(1)}%</strong>。
+              </p>
+            </FormulaDetailFold>
+          </FormulaStepCard>
         </div>
       </MathDeepDive>
     </div>

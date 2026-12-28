@@ -17,7 +17,10 @@ export default function MatrixVectorPipeStep() {
 
   // Visual preview grid of up to 8 representative experts showing real vs padded rows
   const previewRows = Math.min(32, Math.max(4, Math.ceil(moe.paddedRowsPerExpert)));
-  const realCount = Math.min(previewRows, Math.max(1, Math.round(moe.rowsPerExpert)));
+  const realCount = Math.min(
+    previewRows,
+    Math.max(1, Math.round((moe.rowsPerExpert / moe.paddedRowsPerExpert) * previewRows))
+  );
   const padScale = moe.paddedRowsPerExpert / Math.max(1, previewRows);
 
   const units = [
@@ -30,18 +33,14 @@ export default function MatrixVectorPipeStep() {
     <div className="stage-stack">
       <Ch4FormulaLadder activeStage={2} />
 
-      <div className="amdahl-intro-grid">
-        <div className="amdahl-intro-card">
-          <strong style={{ color: '#b497f8' }}>① 为什么要把芯片拆成三种车间？</strong>
-          矩阵乘（<code>QKᵀ</code>）、求指数（<code>exp</code>）和搬缓存长得完全不同。专门建一块矩阵大车间（Tensor Core）能快十几倍，但它只收<strong>固定尺寸的大箱子</strong>。
-        </div>
-        <div className="amdahl-intro-card">
-          <strong style={{ color: '#d4735e' }}>② 补零浪费和木桶效应有啥坑？</strong>
-          MoE 把 Token 打散给 256 个专家时，每个专家只分到 2 行，硬凑 16 行块就得<strong>补 14 行零</strong>；只加宽矩阵车间而不升 <code>exp</code> 核，总速度纹丝不动！
-        </div>
-        <div className="amdahl-intro-card">
-          <strong style={{ color: '#52d1a0' }}>③ 怎么亲手验证？</strong>
-          下面先拖动专家数看“有效砖 vs 补零废砖”，再独立升级 B200 的三个硬件单元，看看瓶颈怎么从矩阵核跳到 <code>exp</code> 再撞上 <code>SMEM</code>。
+      <div className="step-lead" style={{ '--lead-tone': '#b497f8' }}>
+        <p>
+          为了把矩阵乘做快十几倍，芯片里专门切出了只吃固定大块的 <strong>Tensor Core</strong>，旁边的 <code>exp</code> 核与 <code>SMEM</code> 各管一摊。结果既怕 <strong>MoE 凑不满块被迫补零</strong>，也怕只把矩阵核翻倍却被最慢的车间卡死在木桶短板上。
+        </p>
+        <div className="step-lead-meta">
+          <span><code>Tensor Core</code>= 专吃固定尺寸（如 16×16×16）的矩阵乘加速核</span>
+          <span><code>MUFU (exp)</code>= 负责 Softmax 指数的超越函数单元</span>
+          <span><code>SMEM</code>= SM 片上共享内存，负责中转小块</span>
         </div>
       </div>
 
@@ -201,7 +200,10 @@ export default function MatrixVectorPipeStep() {
             title="矩阵分块补零效率"
             tone="#b497f8"
             shapeTex={String.raw`\eta_{\mathrm{shape}} \in (0, 1]`}
-            tex={String.raw`\eta_{\mathrm{shape}} = \frac{M \cdot N \cdot K}{\lceil M / m_t \rceil m_t \cdot \lceil N / n_t \rceil n_t \cdot \lceil K / k_t \rceil k_t}`}
+            tex={String.raw`\begin{aligned}
+\eta_{\mathrm{shape}} &= \frac{M \cdot N \cdot K}{M_{\mathrm{pad}} \cdot N_{\mathrm{pad}} \cdot K_{\mathrm{pad}}} \\
+M_{\mathrm{pad}} &= \lceil M / m_t \rceil m_t
+\end{aligned}`}
             summary="分子是你真正要算的有效数字乘积，分母是硬件把每一维强行向上凑成固定块高（如 m_t=16 或 TPU 的 128）之后实际跑的乘积。如果 MoE 把请求撒到 256 个专家，每个专家只有 2 行，光 M 维就浪费掉 87.5%！"
             liveStrip={
               <span className="mono">
@@ -209,7 +211,7 @@ export default function MatrixVectorPipeStep() {
               </span>
             }
           >
-            <FormulaDetailFold title="为什么硬件不能想算几行就算几行？" tag="符号含义" tone="#b497f8" defaultOpen>
+            <FormulaDetailFold title="为什么硬件不能想算几行就算几行？" tag="符号含义" tone="#b497f8" defaultOpen={false}>
               <div className="formula-subgrid">
                 <div className="formula-subcard"><div className="formula-subcard-title" style={{ color: '#b497f8' }}>m_t, n_t, k_t</div>矩阵指令的硬性最小颗粒（如 Tensor Core 的 16×16×16，或 TPU 的 128×128 脉动阵列）。</div>
                 <div className="formula-subcard"><div className="formula-subcard-title" style={{ color: '#d4735e' }}>⌈M / m_t⌉ × m_t</div>除完向上取整再乘回去，意思就是“不满一整箱也必须占一整箱，空位填 0”。</div>
@@ -218,11 +220,11 @@ export default function MatrixVectorPipeStep() {
           </FormulaStepCard>
 
           <FormulaBridge
-            fromLabel="就算单个矩阵块塞得满满当当"
-            toLabel="真实注意力算子还要拉上 exp 核和片上内存一起干活"
-            reason="硬件可以并行重叠三件事，但每一步都必须等最慢的那个车间收工。"
-            tone="#eab354"
-          />
+            from="就算单个矩阵块塞得满满当当"
+            to="真实注意力算子还要拉上 exp 核和片上内存一起干活"
+          >
+            硬件可以并行重叠三件事，但每一步都必须等最慢的那个车间收工。
+          </FormulaBridge>
 
           <FormulaStepCard
             step={2}
@@ -230,14 +232,24 @@ export default function MatrixVectorPipeStep() {
             title="三单元并行流水下界（木桶效应）"
             tone="#eab354"
             shapeTex={String.raw`\tau = \text{cycles}`}
-            tex={String.raw`\tau \ge \max\!\bigl(T_{\mathrm{matrix}},\; T_{\mathrm{smem}},\; T_{\mathrm{exp}}\bigr)`}
+            tex={String.raw`\begin{aligned}
+\tau \ge \max\!\bigl(&T_{\mathrm{matrix}},\; T_{\mathrm{smem}}, \\
+&T_{\mathrm{exp}}\bigr)
+\end{aligned}`}
             summary="三个车间同时开工，耗时取最大值 max。原版 B200 里矩阵核 1,024 周期、exp 核 1,024 周期、SMEM 768 周期：单把 Tensor Core 翻倍只能得 1.00×；把矩阵与 exp 都翻倍又会撞在 768 周期的 SMEM 上（仅 1.33×）！这也解释了为什么下一代 Rubin 要重点猛升 exp 单元吞吐。"
             liveStrip={
               <span className="mono">
                 {`max(${Math.round(fa4.tMatrix)}, ${Math.round(fa4.tSmem)}, ${Math.round(fa4.tExp)}) = ${Math.round(fa4.tau)} cycles（${fa4.speedup.toFixed(2)}×）`}
               </span>
             }
-          />
+          >
+            <FormulaDetailFold title="三个车间分别卡在哪一步？" tag="符号含义" tone="#eab354" defaultOpen={false}>
+              <div className="formula-subgrid">
+                <div className="formula-subcard"><div className="formula-subcard-title" style={{ color: '#7ab3f8' }}>T_matrix（1,024 cyc）</div>算 <code>QKᵀ</code> 和 <code>PV</code> 的矩阵乘时间；单独翻倍后被同为 1,024 的 <code>exp</code> 拖死，加速比只有 <code>1.00×</code>。</div>
+                <div className="formula-subcard"><div className="formula-subcard-title" style={{ color: '#d4735e' }}>T_exp & T_smem</div><code>exp</code> 与矩阵核双双翻倍到 512 cyc 后，瓶颈立刻跳到 <code>768 cyc</code> 的共享内存搬运上（<code>1024 ÷ 768 = 1.33×</code>）。</div>
+              </div>
+            </FormulaDetailFold>
+          </FormulaStepCard>
         </div>
       </MathDeepDive>
     </div>

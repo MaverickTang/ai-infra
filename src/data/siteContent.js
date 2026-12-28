@@ -24,11 +24,11 @@ export const HERO_CONTENT = {
   subtitle:
     '别被“算子融合、超节点、RDMA、PagedAttention”这些大词吓住。大模型在电脑里没有任何魔法——它无非只做两件事：做算术（计算）和搬数据（读写）。这个系列把《深入理解 AI Infra》的 12 章拆成三幕交互图解：先算清软件要吃多少资源，再看懂芯片和集群怎么扛住它，最后看系统软件怎么把延迟打下来、把成本省出来。',
   fiveQuestions: [
-    { key: 'what', label: '搬什么', hint: '权重、KV 缓存、激活还是梯度？' },
-    { key: 'howMuch', label: '搬多少', hint: '元素数量 × 每数字占几字节（Bytes）' },
-    { key: 'howMany', label: '搬几次', hint: '写完一次，后续会被反复读多少遍？' },
-    { key: 'where', label: '经过哪里', hint: '片上 SRAM、HBM 显存、NVLink 还是网线？' },
-    { key: 'whoWaits', label: '谁在等', hint: '能不能边搬边算？谁卡在关键路径上？' },
+    { key: 'what', label: '搬什么', hint: '模型参数、聊天历史记录，还是算出来的中间结果？' },
+    { key: 'howMuch', label: '搬多少', hint: '数字总个数 × 每个数字占几字节（Bytes）' },
+    { key: 'howMany', label: '搬几次', hint: '存好一份，后面会被反复重读多少遍？' },
+    { key: 'where', label: '经过哪里', hint: '芯片片上小缓存、显存大仓库、卡间专线还是机房网线？' },
+    { key: 'whoWaits', label: '谁在等', hint: '搬运和计算能不能同时跑？谁卡在最慢那一段？' },
   ],
 };
 
@@ -69,10 +69,10 @@ export const INFRA_ACTS = [
     tone: 'k',
     chapters: [
       { chId: 'ch8', num: '08', label: '推理优化', status: 'live' },
-      { chId: 'ch9', num: '09', label: '分布式推理', status: 'upcoming' },
-      { chId: 'ch10', num: '10', label: '训练系统', status: 'upcoming' },
-      { chId: 'ch11', num: '11', label: '资源调度与运行环境', status: 'upcoming' },
-      { chId: 'ch12', num: '12', label: '端边云协同', status: 'upcoming' },
+      { chId: 'ch9', num: '09', label: '分布式推理', status: 'live' },
+      { chId: 'ch10', num: '10', label: '训练系统', status: 'live' },
+      { chId: 'ch11', num: '11', label: '资源调度与运行环境', status: 'live' },
+      { chId: 'ch12', num: '12', label: '端边云协同', status: 'live' },
     ],
   },
 ];

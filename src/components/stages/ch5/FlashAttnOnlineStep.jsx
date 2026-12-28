@@ -19,18 +19,13 @@ export default function FlashAttnOnlineStep() {
     <div className="stage-stack">
       <Ch5FormulaLadder activeStage={4} />
 
-      <div className="amdahl-intro-grid">
-        <div className="amdahl-intro-card">
-          <strong style={{ color: '#d4735e' }}>① 标准 Attention 到底有多浪费带宽？</strong>
-          <code>L=8192, d=128</code> 时，输入输出 <code>Q, K, V, O</code> 四个加起来才 <strong>8 MiB</strong>；可中间矩阵 <code>S, P</code> 写回又读出产生 <strong>1,024 MiB</strong>（<strong>128 倍</strong>）灾难流量！
-        </div>
-        <div className="amdahl-intro-card">
-          <strong style={{ color: '#52d1a0' }}>② 没看完怎么算 Softmax 的最大值 m？</strong>
-          <strong>边走边改账！</strong>每读进新的一块发现更大最大值 <code>m'</code>，就给旧分母 <code>ℓ</code> 和旧分子 <code>u</code> 乘上修正因子 <code>r = exp(m − m')</code>，最后结果<strong>零误差精确相等</strong>！
-        </div>
-        <div className="amdahl-intro-card">
-          <strong style={{ color: '#eab354' }}>③ 既然 b 越小省流量，为什么不取 b=1？</strong>
-          因为 <code>b=1</code> 时没法调 Tensor Core 矩阵核，而且在线缩放修正次数从 <strong>12,800</strong> 次暴涨 <strong>41 倍</strong>到 <strong>524,288 次</strong>，算力彻底崩溃！
+      <div className="step-lead" style={{ '--lead-tone': '#d4735e' }}>
+        <p>
+          标准 Attention 的输入输出 <code>Q, K, V, O</code> 加起来才 8 MiB，却因把中间分数矩阵 <code>S, P</code> 写回显存又读出而暴涨到 <strong>1,024 MiB（128 倍）</strong>。FlashAttention 用 <strong>Online Softmax</strong> 边扫 KV 块边乘修正因子 <code>r = exp(m − m')</code> 改账，做到<strong>零落盘、零误差</strong>。
+        </p>
+        <div className="step-lead-meta">
+          <span><code>Online Softmax</code>= 边读边更新最大值 m、分母 ℓ 与加权分子 u</span>
+          <span><code>(a, b) 分块</code>= a 为 Q 块行数，b 为 K/V 块行数（同抢 99 KiB SMEM）</span>
         </div>
       </div>
 
@@ -77,6 +72,97 @@ export default function FlashAttnOnlineStep() {
           ))}
         </div>
 
+        <div className="svg-wrap wide-scroll" style={{ marginBottom: 12 }}>
+          {(() => {
+            const qSliceH = Math.max(10, Math.min(34, (tile.a / 128) * 34));
+            const kvSliceH = Math.max(4, Math.min(46, (bVal / 96) * 46));
+            const smemPct = Math.min(1, tile.smemUsed / (99 * 1024));
+            const updatesWarn = bVal === 1;
+            return (
+              <svg viewBox="0 0 740 158" width="100%" role="img" aria-label="FlashAttention Q 常驻与 KV 流式分块 SMEM 示意图">
+                <defs>
+                  <marker id="ch5-fa-arr-amber" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto">
+                    <path d="M1 1 L7 4 L1 7" fill="none" stroke="#eab354" strokeWidth="1.4" />
+                  </marker>
+                  <marker id="ch5-fa-arr-green" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto">
+                    <path d="M1 1 L7 4 L1 7" fill="none" stroke="#52d1a0" strokeWidth="1.4" />
+                  </marker>
+                </defs>
+
+                {/* Left HBM box */}
+                <rect x="14" y="14" width="210" height="130" rx="8" fill="rgba(255,255,255,0.025)" stroke="rgba(255,255,255,0.12)" strokeWidth="1.1" />
+                <text x="26" y="28" fill="#a19f9a" fontSize="9.2" fontWeight="700" fontFamily="var(--mono)">HBM 显存 (L=8192, d=128)</text>
+
+                {/* Q matrix */}
+                <text x="48" y="42" textAnchor="middle" fill="#7ab3f8" fontSize="9.2" fontWeight="700" fontFamily="var(--mono)">Q</text>
+                <rect x="26" y="46" width="44" height="78" rx="3" fill="rgba(122,179,248,0.06)" stroke="rgba(122,179,248,0.4)" />
+                <rect x="26" y="58" width="44" height={qSliceH} fill="rgba(122,179,248,0.36)" stroke="#7ab3f8" strokeWidth="1.4" />
+                <text x="48" y="136" textAnchor="middle" fill="#7ab3f8" fontSize="8.2" fontFamily="var(--mono)">{`a=${tile.a}`}</text>
+
+                {/* K matrix */}
+                <text x="113" y="42" textAnchor="middle" fill="#eab354" fontSize="9.2" fontWeight="700" fontFamily="var(--mono)">K</text>
+                <rect x="86" y="46" width="54" height="78" rx="3" fill="rgba(234,179,84,0.06)" stroke="rgba(234,179,84,0.4)" />
+                <rect x="86" y="64" width="54" height={kvSliceH} fill="rgba(234,179,84,0.38)" stroke="#eab354" strokeWidth="1.4" />
+                <text x="113" y="136" textAnchor="middle" fill="#eab354" fontSize="8.2" fontFamily="var(--mono)">{`b=${bVal} 行`}</text>
+
+                {/* V matrix */}
+                <text x="183" y="42" textAnchor="middle" fill="#eab354" fontSize="9.2" fontWeight="700" fontFamily="var(--mono)">V</text>
+                <rect x="156" y="46" width="54" height="78" rx="3" fill="rgba(234,179,84,0.06)" stroke="rgba(234,179,84,0.4)" />
+                <rect x="156" y="64" width="54" height={kvSliceH} fill="rgba(234,179,84,0.38)" stroke="#eab354" strokeWidth="1.4" />
+                <text x="183" y="136" textAnchor="middle" fill="#eab354" fontSize="8.2" fontFamily="var(--mono)">{`b=${bVal} 行`}</text>
+
+                {/* Gap 1: Streaming arrow + S/P zero spill badge */}
+                <text x="259" y="57" textAnchor="middle" fill="#eab354" fontSize="8.6" fontFamily="var(--mono)">KV 滑入</text>
+                <line x1="224" y1="68" x2="292" y2="68" stroke="#eab354" strokeWidth="1.8" markerEnd="url(#ch5-fa-arr-amber)" />
+                <text x="259" y="81" textAnchor="middle" fill="#8c8a85" fontSize="8" fontFamily="var(--mono)">{`${tile.innerSteps} 步`}</text>
+
+                <rect x="229" y="96" width="60" height="22" rx="11" fill="rgba(82,209,160,0.14)" stroke="#52d1a0" strokeWidth="1" />
+                <text x="259" y="110" textAnchor="middle" fill="#52d1a0" fontSize="8" fontWeight="700" fontFamily="var(--mono)">S/P 零落盘</text>
+
+                {/* Center SMEM box */}
+                <rect x="294" y="14" width="296" height="130" rx="8" fill="rgba(234,179,84,0.05)" stroke="rgba(234,179,84,0.45)" strokeWidth="1.3" />
+                <text x="306" y="28" fill="#eab354" fontSize="9.2" fontWeight="700" fontFamily="var(--mono)">片上 99 KiB SMEM（Q 常驻 · K/V 复用）</text>
+
+                <rect x="306" y="38" width="84" height="44" rx="5" fill="rgba(122,179,248,0.14)" stroke="#7ab3f8" strokeWidth="1.2" />
+                <text x="348" y="56" textAnchor="middle" fill="#7ab3f8" fontSize="9.5" fontWeight="700" fontFamily="var(--mono)">Q_i 常驻</text>
+                <text x="348" y="72" textAnchor="middle" fill="#f2efe9" fontSize="8.8" fontFamily="var(--mono)">{`a = ${tile.a} 行`}</text>
+
+                <rect x="400" y="38" width="84" height="44" rx="5" fill="rgba(234,179,84,0.16)" stroke="#eab354" strokeWidth="1.2" />
+                <text x="442" y="56" textAnchor="middle" fill="#eab354" fontSize="9.5" fontWeight="700" fontFamily="var(--mono)">K_j / V_j</text>
+                <text x="442" y="72" textAnchor="middle" fill="#f2efe9" fontSize="8.8" fontFamily="var(--mono)">{`b = ${bVal} 行`}</text>
+
+                <rect x="494" y="38" width="84" height="44" rx="5" fill="rgba(82,209,160,0.10)" stroke="#52d1a0" strokeWidth="1.2" strokeDasharray="3 2" />
+                <text x="536" y="56" textAnchor="middle" fill="#52d1a0" fontSize="9.5" fontWeight="700" fontFamily="var(--mono)">S/P 临时</text>
+                <text x="536" y="72" textAnchor="middle" fill="#a19f9a" fontSize="8.5" fontFamily="var(--mono)">{`${tile.a}×${bVal}`}</text>
+
+                <rect x="306" y="90" width="272" height="24" rx="5" fill={updatesWarn ? 'rgba(212,115,94,0.16)' : 'rgba(82,209,160,0.12)'} stroke={updatesWarn ? '#d4735e' : '#52d1a0'} strokeWidth="1" />
+                <text x="442" y="106" textAnchor="middle" fill={updatesWarn ? '#d4735e' : '#f2efe9'} fontSize="8.9" fontWeight="700" fontFamily="var(--mono)">
+                  {`Online (m, ℓ, u) · 更新 ${tile.onlineUpdates.toLocaleString()} 次`}
+                </text>
+
+                <rect x="306" y="120" width="272" height="7" rx="3.5" fill="rgba(255,255,255,0.08)" />
+                <rect x="306" y="120" width={Math.max(6, smemPct * 272)} height="7" rx="3.5" fill={smemPct > 0.92 ? '#eab354' : '#52d1a0'} />
+                <text x="442" y="138" textAnchor="middle" fill="#a19f9a" fontSize="8.4" fontFamily="var(--mono)">
+                  {`SMEM ${(tile.smemUsed / 1024).toFixed(1)} / 99 KiB · Q 切 ${tile.qBlocks} 块`}
+                </text>
+
+                {/* Gap 2: writeback O */}
+                <text x="611" y="67" textAnchor="middle" fill="#52d1a0" fontSize="8.5" fontFamily="var(--mono)">u / ℓ</text>
+                <line x1="590" y1="78" x2="630" y2="78" stroke="#52d1a0" strokeWidth="1.8" markerEnd="url(#ch5-fa-arr-green)" />
+                <text x="611" y="91" textAnchor="middle" fill="#8c8a85" fontSize="8" fontFamily="var(--mono)">写回</text>
+
+                {/* Right HBM O */}
+                <rect x="632" y="14" width="94" height="130" rx="8" fill="rgba(255,255,255,0.025)" stroke="rgba(255,255,255,0.12)" strokeWidth="1.1" />
+                <text x="679" y="28" textAnchor="middle" fill="#52d1a0" fontSize="9.2" fontWeight="700" fontFamily="var(--mono)">HBM 输出</text>
+                <text x="679" y="42" textAnchor="middle" fill="#52d1a0" fontSize="9.2" fontWeight="700" fontFamily="var(--mono)">O</text>
+                <rect x="654" y="46" width="50" height="78" rx="3" fill="rgba(82,209,160,0.06)" stroke="rgba(82,209,160,0.4)" />
+                <rect x="654" y="58" width="50" height={qSliceH} fill="rgba(82,209,160,0.38)" stroke="#52d1a0" strokeWidth="1.4" />
+                <text x="679" y="136" textAnchor="middle" fill="#8c8a85" fontSize="8.2" fontFamily="var(--mono)">仅写 1× (2M)</text>
+              </svg>
+            );
+          })()}
+        </div>
+
         <div className="ch4-bar-list">
           <div className="ch4-bar-row">
             <div className="ch4-bar-meta"><strong style={{ color: '#d4735e' }}>标准 Attention (落盘 S, P)</strong></div>
@@ -111,6 +197,11 @@ export default function FlashAttnOnlineStep() {
             </div>
           </div>
         </div>
+        {bVal === 1 && (
+          <p style={{ margin: '8px 0 0', fontSize: '0.78rem', color: '#eab354', lineHeight: 1.5 }}>
+            注：纯按共享内存算 <code>b=1</code> 时理论上限 <code>a_max = {tile.aMax}</code> 行，但受硬件寄存器与常用 tile 尺寸封顶，代码里按 <code>Math.min(128, aMax)</code> 截断为 <strong>128 行</strong>。
+          </p>
+        )}
       </div>
 
       <MathDeepDive
@@ -131,13 +222,20 @@ r &= \exp(m - m'), \quad p_j = \exp(s_j - m') \\
 \ell' &= r \ell + \sum p_j, \quad u' = r u + \sum p_j V_j
 \end{aligned}`}
             summary="每次遇到新最大值 m'，之前算过的所有旧指数 e^{s-m} 只需统一乘一次 r = e^{m-m'} 就瞬间换算到了新基准 e^{s-m'}！最后全部扫完做一次 u / ℓ 就得到精确输出。"
-          />
+          >
+            <FormulaDetailFold title="为什么乘一次 r 就能无损换基准？" tag="符号 + 推导" tone="#d4735e" defaultOpen={false}>
+              <div className="formula-subgrid">
+                <div className="formula-subcard"><div className="formula-subcard-title" style={{ color: '#d4735e' }}>指数法则抵消</div>旧权重是 <code>exp(s − m)</code>，乘上 <code>r = exp(m − m')</code> 后指数相加正好抵消 <code>m</code>，变成 <code>exp(s − m')</code>。</div>
+                <div className="formula-subcard"><div className="formula-subcard-title" style={{ color: '#52d1a0' }}>ℓ 与 u 同步缩放</div>分母 <code>ℓ</code> 和分子 <code>u</code> 都是旧权重的线性组合，所以同乘 <code>r</code> 就把整笔旧账一键迁到了新基准！</div>
+              </div>
+            </FormulaDetailFold>
+          </FormulaStepCard>
           <FormulaBridge
-            fromLabel="算法上摆脱了整行落盘"
-            toLabel="工程上算清 99 KB 共享内存能装多大的 (a, b)"
-            reason="Query 块 a 和 Key/Value 块 b 同时抢同一块片上内存，必须兼顾流量与 Tensor Core 粒度。"
-            tone="#52d1a0"
-          />
+            from="算法上摆脱了整行落盘"
+            to="工程上算清 99 KB 共享内存能装多大的 (a, b)"
+          >
+            Query 块 a 和 Key/Value 块 b 同时抢同一块片上内存，必须兼顾流量与 Tensor Core 粒度。
+          </FormulaBridge>
           <FormulaStepCard
             step={2}
             total={2}

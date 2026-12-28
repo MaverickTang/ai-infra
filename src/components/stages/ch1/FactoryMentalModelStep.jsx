@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { gbToGib } from '../../../data/ch1Benchmarks.js';
+import { GPUS, MODELS, calcTimeBounds, gbToGib } from '../../../data/ch1Benchmarks.js';
 
 const FIVE_Q_LENS = [
   {
@@ -47,7 +47,28 @@ export default function FactoryMentalModelStep() {
   const [unitGB, setUnitGB] = useState(80);
 
   const isPrefill = mode === 'prefill';
+  const batch = isPrefill ? 512 : 1;
+  const tb = calcTimeBounds({
+    params: MODELS.llama70b.approxParams,
+    bytesPerParam: 1,
+    weightReadGB: 70,
+    batch,
+    bwGBs: GPUS.h100.bwGBs,
+    piTflops: GPUS.h100.piTflops,
+    overlap: true,
+  });
+  const busyWidth = Math.max(4, Math.min(104, Math.round((tb.mfuPct / 100) * 104)));
   const activeLens = FIVE_Q_LENS.find((l) => l.id === lensId) || FIVE_Q_LENS[0];
+  const lensBadgeMap = {
+    what: `W = 70 GB (只读)`,
+    howMuch: `R_W = ${tb.totalReadGB.toFixed(0)} GB`,
+    howMany: `B = ${batch} → ${(tb.totalReadGB / batch).toFixed(batch > 1 ? 2 : 0)} GB/词`,
+    where: `β = 3,350 GB/s`,
+    whoWaits: tb.bottleneck === 'memory'
+      ? `等搬运 ${tb.tMemMs.toFixed(1)} vs 算 ${tb.tCompMs.toFixed(1)} ms`
+      : `算力满 ${tb.tCompMs.toFixed(1)} vs 搬 ${tb.tMemMs.toFixed(1)} ms`,
+  };
+  const lensMetric = lensBadgeMap[activeLens.id] || '';
   const gibVal = gbToGib(unitGB);
   const diffPct = (((unitGB - gibVal) / unitGB) * 100).toFixed(1);
 
@@ -163,26 +184,32 @@ export default function FactoryMentalModelStep() {
 
             {/* Core Busy Meter */}
             <rect x="652" y="96" width="132" height="68" fill="#0c0c0e" stroke="rgba(255,255,255,0.14)" />
-            <text x="718" y="116" textAnchor="middle" fill="#a19f9a" fontSize="10.5" fontFamily="var(--mono)">
-              车间忙碌度（估算）
+            <text x="718" y="114" textAnchor="middle" fill="#a19f9a" fontSize="10" fontFamily="var(--mono)">
+              {`算力忙碌度 ${tb.mfuPct.toFixed(1)}%`}
             </text>
-            <rect x="666" y="126" width="104" height="14" fill="rgba(255,255,255,0.08)" />
+            <rect x="666" y="122" width="104" height="14" fill="rgba(255,255,255,0.08)" />
             <rect
               x="666"
-              y="126"
-              width={isPrefill ? 94 : 6}
+              y="122"
+              width={busyWidth}
               height="14"
-              fill={isPrefill ? '#52d1a0' : '#d4735e'}
+              fill={tb.bottleneck === 'compute' ? '#52d1a0' : '#d4735e'}
             />
-            <text x="718" y="155" textAnchor="middle" fill={isPrefill ? '#52d1a0' : '#d4735e'} fontSize="11.5" fontFamily="var(--mono)" fontWeight="700">
-              {isPrefill ? 'Compute-Bound' : 'Memory-Bound'}
+            <text x="718" y="153" textAnchor="middle" fill={tb.bottleneck === 'compute' ? '#52d1a0' : '#d4735e'} fontSize="11" fontFamily="var(--mono)" fontWeight="700">
+              {tb.bottleneck === 'compute' ? 'Compute-Bound' : 'Memory-Bound'}
+            </text>
+
+            {/* Live Five-Q Lens Badge inside SVG */}
+            <rect x="236" y="34" width="250" height="24" rx="2" fill="rgba(11,11,12,0.92)" stroke="rgba(234,179,84,0.5)" strokeWidth="1" />
+            <text x="361" y="50" textAnchor="middle" fill="#eab354" fontSize="10.5" fontFamily="var(--mono)" fontWeight="600">
+              {`${activeLens.label}：${lensMetric}`}
             </text>
 
             {/* Bottom caption */}
             <text x="410" y="206" textAnchor="middle" fill="#8c8a85" fontSize="11">
               {isPrefill
-                ? 'Prefill（读题）：512 个词共用 1 次权重搬运，决定了“等多久看到第 1 个字（TTFT）”'
-                : 'Decode（逐字答）：必须等上 1 个字吐出才能算下 1 个字，决定了“出字顺不顺（TPOT）”'}
+                ? `Prefill (B=512)：算 ${tb.tCompMs.toFixed(1)} ms vs 搬 ${tb.tMemMs.toFixed(1)} ms · 吞吐 ${Math.round(tb.systemTps).toLocaleString()} tok/s（决定 TTFT）`
+                : `Decode (B=1)：搬 ${tb.tMemMs.toFixed(2)} ms vs 算 ${tb.tCompMs.toFixed(2)} ms · 吞吐 ${tb.systemTps.toFixed(1)} tok/s（决定 TPOT）`}
             </text>
           </svg>
         </div>

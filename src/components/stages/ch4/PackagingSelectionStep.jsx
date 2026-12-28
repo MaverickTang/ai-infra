@@ -41,18 +41,14 @@ export default function PackagingSelectionStep({ onJumpChapter }) {
     <div className="stage-stack">
       <Ch4FormulaLadder activeStage={5} />
 
-      <div className="amdahl-intro-grid">
-        <div className="amdahl-intro-card">
-          <strong style={{ color: '#eab354' }}>① 为什么会有“双 Die 拼一颗芯”？</strong>
-          光刻机一次能曝光的面积有上限。把两颗裸片封在一起时，如果<strong>跨 Die 通道比本地 HBM 还快</strong>（ρ≥1），软件可以无感合体；否则必须拆开当 2 台设备用！
-        </div>
-        <div className="amdahl-intro-card">
-          <strong style={{ color: '#7ab3f8' }}>② 为什么高速卡传小包还是慢？</strong>
-          任何通信都要先交“固定启动费”α。H100 NVLink 带宽高达 450 GB/s，但算出来的拐点 <strong>V* = 878.9 KiB</strong>——传 8 KiB 单行激活时，<strong>99.1% 时间都在等启动</strong>！
-        </div>
-        <div className="amdahl-intro-card">
-          <strong style={{ color: '#52d1a0' }}>③ 定制专用芯片一定比 GPU 省钱吗？</strong>
-          不一定！硬件省下来的每一分电费都要先填流片研发费（NRE）的大坑。如果一个模型半年就淘汰，通用 GPU（零重流片成本）往往稳赢。
+      <div className="step-lead" style={{ '--lead-tone': '#eab354' }}>
+        <p>
+          光刻机一次曝光的面积有限，逼着芯片走出单裸片（Die）。下面按三道物理与商业关卡展开：<strong>① 双 Die 能不能合体</strong> → <strong>② NVLink 小包延迟拐点</strong> → <strong>③ 纯 SRAM 容量墙与定制 ASIC 回本账</strong>。
+        </p>
+        <div className="step-lead-meta">
+          <span><code>Die（裸片）</code>= 晶圆上切出的单块芯片核心</span>
+          <span><code>α-β 模型</code>= 通信耗时 = 固定启动费 α + 数据量 ÷ 带宽</span>
+          <span><code>NRE（流片研发费）</code>= 定制芯片开工前先砸出去的一次性费用</span>
         </div>
       </div>
 
@@ -67,6 +63,132 @@ export default function PackagingSelectionStep({ onJumpChapter }) {
             </button>
           ))}
         </div>
+
+        {(() => {
+          const bridgeH = Math.max(8, Math.min(38, dieRes.rho * 32));
+          const bridgeY = 68 - bridgeH / 2;
+          const halfGiB = (diePreset.weightGiB / 2).toFixed(0);
+          const hbmLabel =
+            diePreset.localHbmGBs >= 1000
+              ? `${(diePreset.localHbmGBs / 1000).toFixed(1)} TB/s`
+              : `${diePreset.localHbmGBs} GB/s`;
+          const bridgeColor = dieRes.canUnify ? '#63d48c' : '#d4735e';
+          const bridgeBg = dieRes.canUnify ? 'rgba(99,212,140,0.18)' : 'rgba(212,115,94,0.22)';
+          return (
+            <div className="svg-wrap wide-scroll" style={{ marginBottom: 12 }}>
+              <svg viewBox="0 0 740 158" width="100%" role="img" aria-label="双裸片物理互联与本地 HBM 带宽对比图">
+                <defs>
+                  <marker id="ch4-die-arrow-ok" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto">
+                    <path d="M0,1 L7,4 L0,7 z" fill="#52d1a0" />
+                  </marker>
+                  <marker id="ch4-die-arrow-bad" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto">
+                    <path d="M0,1 L7,4 L0,7 z" fill="#d4735e" />
+                  </marker>
+                  <marker id="ch4-die-arrow-uni" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto">
+                    <path d="M0,1 L7,4 L0,7 z" fill="#63d48c" />
+                  </marker>
+                </defs>
+
+                <rect x="0" y="0" width="740" height="158" fill="#0f0f11" stroke="rgba(255,255,255,0.08)" strokeWidth="1" />
+
+                {/* Left HBM0 + Die 0 */}
+                <rect x="22" y="36" width="62" height="64" fill="#18181d" stroke="#52d1a0" strokeWidth="1.2" />
+                <text x="53" y="61" textAnchor="middle" fill="#52d1a0" fontSize="10.5" fontWeight="600">HBM0</text>
+                <text x="53" y="77" textAnchor="middle" fill="#a19f9a" fontSize="8.8" fontFamily="var(--mono)">{hbmLabel}</text>
+                <text x="53" y="91" textAnchor="middle" fill="#6c6a66" fontSize="8">本地显存</text>
+                <line x1="84" y1="68" x2="102" y2="68" stroke="#52d1a0" strokeWidth="2.5" markerEnd="url(#ch4-die-arrow-ok)" />
+
+                <rect x="104" y="26" width="148" height="84" fill="#18181d" stroke={dieRes.canUnify ? '#63d48c' : '#7ab3f8'} strokeWidth="1.5" />
+                <text x="178" y="53" textAnchor="middle" fill="#f2efe9" fontSize="11.5" fontWeight="600">Die 0 算力核心</text>
+                <text x="178" y="73" textAnchor="middle" fill="#a19f9a" fontSize="9.5" fontFamily="var(--mono)">{`驻留权重 ${halfGiB} GiB`}</text>
+                <text x="178" y="92" textAnchor="middle" fill="#52d1a0" fontSize="9.2" fontFamily="var(--mono)">{`本地读 ${dieRes.localReadMs.toFixed(1)} ms`}</text>
+
+                {/* Right Die 1 + HBM1 */}
+                <rect x="488" y="26" width="148" height="84" fill="#18181d" stroke={dieRes.canUnify ? '#63d48c' : '#7ab3f8'} strokeWidth="1.5" />
+                <text x="562" y="53" textAnchor="middle" fill="#f2efe9" fontSize="11.5" fontWeight="600">Die 1 算力核心</text>
+                <text x="562" y="73" textAnchor="middle" fill="#a19f9a" fontSize="9.5" fontFamily="var(--mono)">{`驻留权重 ${halfGiB} GiB`}</text>
+                <text x="562" y="92" textAnchor="middle" fill="#52d1a0" fontSize="9.2" fontFamily="var(--mono)">{`本地读 ${dieRes.localReadMs.toFixed(1)} ms`}</text>
+
+                <line x1="656" y1="68" x2="638" y2="68" stroke="#52d1a0" strokeWidth="2.5" markerEnd="url(#ch4-die-arrow-ok)" />
+                <rect x="656" y="36" width="62" height="64" fill="#18181d" stroke="#52d1a0" strokeWidth="1.2" />
+                <text x="687" y="61" textAnchor="middle" fill="#52d1a0" fontSize="10.5" fontWeight="600">HBM1</text>
+                <text x="687" y="77" textAnchor="middle" fill="#a19f9a" fontSize="8.8" fontFamily="var(--mono)">{hbmLabel}</text>
+                <text x="687" y="91" textAnchor="middle" fill="#6c6a66" fontSize="8">本地显存</text>
+
+                {/* Center status badge */}
+                <rect x="258" y="8" width="224" height="22" rx="11" fill={bridgeBg} stroke={bridgeColor} strokeWidth="1" />
+                <text x="370" y="23" textAnchor="middle" fill={bridgeColor} fontSize="9.6" fontWeight="600" fontFamily="var(--mono)">
+                  {dieRes.canUnify
+                    ? `ρ = ${dieRes.rho.toFixed(2)} ≥ 1 · 无损合体`
+                    : `ρ = ${dieRes.rho.toFixed(2)} ≪ 1 · 跨 Die 慢 ${dieRes.crossDiePenalty.toFixed(1)}×`}
+                </text>
+
+                {/* Interconnect bridge scaled strictly by rho */}
+                {!dieRes.canUnify && (
+                  <g>
+                    <polygon points={`252,44 266,${bridgeY} 266,${bridgeY + bridgeH} 252,92`} fill="rgba(212,115,94,0.12)" />
+                    <polygon points={`488,44 474,${bridgeY} 474,${bridgeY + bridgeH} 488,92`} fill="rgba(212,115,94,0.12)" />
+                    <text x="370" y="42" textAnchor="middle" fill="#d4735e" fontSize="9" fontFamily="var(--mono)">
+                      {`✕ 跨 Die 拉权重 ${dieRes.remoteReadMs.toFixed(1)} ms`}
+                    </text>
+                    <line x1="274" y1="49" x2="466" y2="49" stroke="#d4735e" strokeWidth="1.6" strokeDasharray="5 3" markerEnd="url(#ch4-die-arrow-bad)" />
+                  </g>
+                )}
+
+                <rect
+                  x={dieRes.canUnify ? 252 : 266}
+                  y={bridgeY}
+                  width={dieRes.canUnify ? 236 : 208}
+                  height={bridgeH}
+                  fill={bridgeBg}
+                  stroke={bridgeColor}
+                  strokeWidth={dieRes.canUnify ? 1.8 : 1.4}
+                />
+
+                {dieRes.canUnify ? (
+                  <g>
+                    <line x1="264" y1="56" x2="474" y2="56" stroke="#63d48c" strokeWidth="1.4" opacity="0.55" markerEnd="url(#ch4-die-arrow-uni)" />
+                    <text x="370" y="70" textAnchor="middle" fill="#63d48c" fontSize="9.8" fontWeight="600" fontFamily="var(--mono)">
+                      {diePreset.d2dLabel}
+                    </text>
+                    <text x="370" y="82" textAnchor="middle" fill="#a19f9a" fontSize="8.4" fontFamily="var(--mono)">
+                      {`单向 ${diePreset.d2dUniGBs} GB/s ≥ 本地 HBM`}
+                    </text>
+                    <text x="370" y="106" textAnchor="middle" fill="#63d48c" fontSize="9" fontFamily="var(--mono)">
+                      {`✓ 透明互访 · 理想 ${dieRes.unifiedIdealMs.toFixed(2)} ms`}
+                    </text>
+                  </g>
+                ) : (
+                  <g>
+                    <text x="370" y="84" textAnchor="middle" fill="#d4735e" fontSize="9" fontFamily="var(--mono)">
+                      {diePreset.d2dLabel}
+                    </text>
+                    <line x1="274" y1="98" x2="466" y2="98" stroke="#52d1a0" strokeWidth="1.8" markerEnd="url(#ch4-die-arrow-ok)" />
+                    <text x="370" y="113" textAnchor="middle" fill="#52d1a0" fontSize="9" fontFamily="var(--mono)">
+                      {`✓ 仅传小激活 (+${diePreset.actCommMs.toFixed(2)} ms)`}
+                    </text>
+                  </g>
+                )}
+
+                {/* Legend bar */}
+                <line x1="22" y1="126" x2="718" y2="126" stroke="rgba(255,255,255,0.06)" strokeWidth="1" />
+                <line x1="26" y1="141" x2="54" y2="141" stroke="#52d1a0" strokeWidth="2.4" />
+                <text x="62" y="144" fill="#a19f9a" fontSize="9.2">实线：本地 HBM 读权重 / 小激活通信（推荐）</text>
+                {dieRes.canUnify ? (
+                  <g>
+                    <line x1="420" y1="141" x2="448" y2="141" stroke="#63d48c" strokeWidth="4" />
+                    <text x="456" y="144" fill="#63d48c" fontSize="9.2">宽桥：D2D 带宽 ≥ 本地 HBM，可合体编程</text>
+                  </g>
+                ) : (
+                  <g>
+                    <line x1="420" y1="141" x2="448" y2="141" stroke="#d4735e" strokeWidth="2" strokeDasharray="5 3" />
+                    <text x="456" y="144" fill="#d4735e" fontSize="9.2">虚线：跨 Die 拉大权重（带宽瓶颈，禁用）</text>
+                  </g>
+                )}
+              </svg>
+            </div>
+          );
+        })()}
 
         <div className="vlm-kpi-grid">
           <div className="vlm-kpi">
@@ -93,6 +215,9 @@ export default function PackagingSelectionStep({ onJumpChapter }) {
           {!dieRes.canUnify && `（远端拉权重慢了 ${dieRes.crossDiePenalty.toFixed(1)}×！）`}
         </p>
 
+        <div className="mono panel-kicker" style={{ marginTop: 14, paddingTop: 12, borderTop: '1px solid rgba(255,255,255,0.08)' }}>
+          实验 A2 · 就算连上了高速 NVLink，传 8 KiB 小包依然 99% 在等启动（α-β 拐点）
+        </div>
         <div className="sub-toolbar">
           <button type="button" className={`seg-btn ${msgKiB === 8 ? 'active' : ''}`} onClick={() => setMsgKiB(8)}>
             Decode 1 行 (8 KiB)
@@ -145,7 +270,9 @@ export default function PackagingSelectionStep({ onJumpChapter }) {
           ))}
         </div>
 
-        <div className="mono panel-kicker">掩膜 ROM / 定制 ASIC 商业盈亏平衡模拟器（单台 10,000 tok/s × 50% 平均利用率）</div>
+        <div className="mono panel-kicker" style={{ paddingTop: 12, borderTop: '1px solid rgba(255,255,255,0.08)' }}>
+          实验 B2 · 掩膜 ROM / 定制 ASIC 商业盈亏平衡模拟器（单台 10,000 tok/s × 50% 平均利用率）
+        </div>
         <div className="stage-grid-3">
           <div className="vlm-slider-row">
             <span className="mono">{`流片固定成本 F₀：$${nreM.toFixed(1)}M`}</span>
@@ -198,14 +325,21 @@ V^* &= \alpha \times R
 \end{aligned}`}
             summary="反直觉真相：物理带宽 R 升得越高，小包边界阈值 V* 反而越往上涨！在 450 GB/s NVLink 上，小于 878.9 KiB（110 行激活）的通信全在等固定启动延迟 α，此时压低协议延迟比继续堆带宽重要得多。"
             liveStrip={<span className="mono">{`H100 NVLink：2 μs × 450 GB/s = 900 KB ≈ ${nvlink.vStarKiB.toFixed(1)} KiB（当前 ${msgKiB} KiB）`}</span>}
-          />
+          >
+            <FormulaDetailFold title="每个符号含义与为何带宽越高拐点越难跨？" tag="符号 + 反直觉" tone="#7ab3f8" defaultOpen={false}>
+              <div className="formula-subgrid">
+                <div className="formula-subcard"><div className="formula-subcard-title" style={{ color: '#d4735e' }}>α（固定启动费）</div>握手、发包和协议处理的时间（NVLink 约 <code>2 μs</code>），哪怕只传 1 字节也得先交。</div>
+                <div className="formula-subcard"><div className="formula-subcard-title" style={{ color: '#7ab3f8' }}>V* = α × R（收支打平点）</div>当传输时间 <code>V/R</code> 刚好等于启动费 <code>α</code> 时得出；带宽 <code>R</code> 越大，传完同量数据越快，反而更显得 <code>α</code> 扎眼！</div>
+              </div>
+            </FormulaDetailFold>
+          </FormulaStepCard>
 
           <FormulaBridge
-            fromLabel="看清多芯与通信的物理成本"
-            toLabel="落回最现实的商业账：选现成 GPU 还是定制专用芯片？"
-            reason="硬件架构没有绝对第一，只有“固定成本 vs 业务规模”的平衡。"
-            tone="#eab354"
-          />
+            from="看清多芯与通信的物理成本"
+            to="落回最现实的商业账：选现成 GPU 还是定制专用芯片？"
+          >
+            硬件架构没有绝对第一，只有“固定成本 vs 业务规模”的平衡。
+          </FormulaBridge>
 
           <FormulaStepCard
             step={2}
@@ -213,7 +347,9 @@ V^* &= \alpha \times R
             title="定制 ASIC / 掩膜 ROM 回本阈值"
             tone="#eab354"
             shapeTex={String.raw`V^* = \text{Tokens}`}
-            tex={String.raw`V^* = \frac{F_0}{c_{\mathrm{GPU}} - c_{\mathrm{ASIC}}} = \frac{F_0}{\Delta c}`}
+            tex={String.raw`\begin{aligned}
+V^* &= \frac{F_0}{c_{\mathrm{GPU}} - c_{\mathrm{ASIC}}} = \frac{F_0}{\Delta c}
+\end{aligned}`}
             summary="一次性流片研发费 F₀ 除以每个 Token 省下来的差价 Δc，就是必须连续卖出的总 Token 数。在模型几个月一迭代的时代，冻结权重整整 1 年不改很难，除非是超大规模的稳定主干业务。"
             liveStrip={<span className="mono">{`$${nreM.toFixed(1)}M ÷ ($${savings.toFixed(2)}/1M tok) = ${asic.breakevenTrillion.toFixed(1)}T tokens`}</span>}
           >

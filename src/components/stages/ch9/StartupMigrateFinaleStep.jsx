@@ -7,7 +7,7 @@ import {
   calcStartupDrain,
 } from '../../../data/ch9Benchmarks.js';
 import MathDeepDive from '../../MathDeepDive.jsx';
-import { FormulaStepCard } from '../../FormulaFlow.jsx';
+import { FormulaDetailFold, FormulaStepCard } from '../../FormulaFlow.jsx';
 import Ch9FormulaLadder from './Ch9FormulaLadder.jsx';
 
 export default function StartupMigrateFinaleStep({ onJumpChapter }) {
@@ -49,19 +49,10 @@ export default function StartupMigrateFinaleStep({ onJumpChapter }) {
     <div className="stage-stack">
       <Ch9FormulaLadder activeStage={5} />
 
-      <div className="amdahl-intro-grid">
-        <div className="amdahl-intro-card">
-          <strong style={{ color: '#d4735e' }}>① 为什么“能跟上到达率”还不够？</strong>
-          启动冷加载 <strong>10 秒</strong>就会积压 <strong>35 个请求</strong>！要在 <strong>60 秒内排空</strong>，服务率不能只大于 3.5，必须满足 <strong>μ ≥ 4.20 req/s</strong>。
-        </div>
-        <div className="amdahl-intro-card">
-          <strong style={{ color: '#63d48c' }}>② 谁能准时排空积压？</strong>
-          混布（<code>3.02</code>）永久发散崩溃；理想分块混布（<code>4.17</code>）要 <strong>{`${dChunk.totalSec.toFixed(1)} s`}</strong>（微超时！）；只有 <strong>直连 PD（4.55）在 {`${dPd.totalSec.toFixed(1)} s`} 排空过线 ✓</strong>。
-        </div>
-        <div className="amdahl-intro-card">
-          <strong style={{ color: '#eab354' }}>③ 热迁移的真正大头不是传数据！</strong>
-          迁移 <strong>41.1 GB</strong> 活跃 KV（增长 <code>0.172 GB/s</code>）：走 25 GB/s 只要 <strong>1.66 s</strong> 追平——但切换 TP 并行组的<strong>软件准备高达 9.0 s</strong>！
-        </div>
+      <div className="step-lead" style={{ '--lead-tone': '#d4735e' }}>
+        <p>
+          线上服务“稳态跟得上到达率 λ = 3.5 req/s”还不够——冷启动 10 秒就先攒下 <strong>35 单积压</strong>，想在 60 秒内排空必须有 <strong>μ ≥ 4.20 req/s</strong>。只有直连 PD（<code>4.55</code>）能在 <strong>{`${dPd.totalSec.toFixed(1)} s`}</strong> 过线；而扩容时给 D Worker 做热迁移，真正耗大头的是 <strong>9.0 s 的 TP 重建</strong>，不是传输 KV。
+        </p>
       </div>
 
       {/* Lab A: Startup Backlog Triangle SVG */}
@@ -182,10 +173,20 @@ export default function StartupMigrateFinaleStep({ onJumpChapter }) {
             title="积压排空时间与热迁移追赶"
             tone="#d4735e"
             shapeTex={String.raw`\text{s}`}
-            tex={String.raw`T_{\mathrm{drain}} = \frac{\lambda T_s}{\mu - \lambda}, \qquad T_{\mathrm{catch}} = \frac{V_{\mathrm{KV}}}{B_{\mathrm{link}} - g}`}
+            tex={String.raw`\begin{aligned}
+T_{\mathrm{drain}} &= \frac{\lambda T_s}{\mu - \lambda} \\
+T_{\mathrm{catch}} &= \frac{V_{\mathrm{KV}}}{B_{\mathrm{link}} - g}
+\end{aligned}`}
             summary="两条公式本质完全一致：分子是“已经攒下的欠账”，分母是“每秒净还账速度”。只要还账速度 ≤ 0，积压永远清不完！"
             liveStrip={<span>{`当前总耗时 = ${startupSec}s + ${dUser.diverges ? '∞' : `${dUser.drainSec.toFixed(1)}s`}；热迁移追平 = ${mig.catchupSec.toFixed(2)} s`}</span>}
-          />
+          >
+            <FormulaDetailFold title="总完成时刻为何还要加回启动时间 T_s？" tag="边界检查" tone="#d4735e" defaultOpen={false}>
+              <ul>
+                <li><code>T_drain</code> 是服务起来之后<strong>还清积压</strong>所需的时长；加上冷启动本身消耗的 <code>T_s</code>（10 s），才是从故障发生算起的总恢复时刻。</li>
+                <li>分母 <code>μ − λ</code> 或 <code>B_link − g</code>（其中 <code>g</code> 是迁移期间活跃 KV 的增长速率）是“边进边出”的净消化速率；只要接近 0，排空时间就急剧发散。</li>
+              </ul>
+            </FormulaDetailFold>
+          </FormulaStepCard>
         </div>
       </MathDeepDive>
 

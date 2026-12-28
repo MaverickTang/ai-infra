@@ -9,14 +9,14 @@ import RealCalibrationStep from './ch1/RealCalibrationStep.jsx';
 
 const STEPS = [
   {
-    short: '硬件全景双图',
-    title: '大模型在计算机硬件里是怎么跑起来的？（上下双图 1:1 同步）',
-    desc: '把 LLM 底座第 7 章原汁原味搬过来：上边看“算法正在算哪一步”，下边看“数据正经哪条公路搬进 GPU”。先建立物理画面，再学算账！',
+    short: '工厂心智模型',
+    title: '先抽象成一座工厂：搬数据 + 做算术（顺便避开 GB/GiB 陷阱）',
+    desc: '把 GPU 看成“大仓库 + 传送带 + 加工车间”，先打好字节与精度地基，切换「读题 Prefill」与「逐字答 Decode」，一眼看懂为什么车间老在干等。',
   },
   {
-    short: '工厂心智模型',
-    title: '简化成一座工厂：搬数据 + 做算术（顺便避开 GB/GiB 陷阱）',
-    desc: '把上一步的 GPU 抽象成“大仓库 + 传送带 + 加工车间”，切换「读题 Prefill」与「逐字答 Decode」，一眼看懂为什么聊天出字时车间老在干等。',
+    short: '硬件全景双图',
+    title: '大模型在计算机硬件里是怎么跑起来的？（上下双图 1:1 同步）',
+    desc: '把上一步的工厂放回真实电脑：上边看“算法正在算哪一步”，下边看“数据正经哪条公路搬进 GPU”。从第 1 微步逐格搭出全站母模型！',
   },
   {
     short: '能不能装下',
@@ -45,9 +45,9 @@ export default function Ch1IntroStage({ onJumpChapter, onStepVisited }) {
 
   const shapes =
     step === 0
-      ? [{ label: '上下双图 1:1', tone: 'kv' }, { label: '7 步数据搬运', tone: 'hot' }]
+      ? [{ label: 'Prefill vs Decode', tone: 'q' }, { label: '五问法则', tone: 'kv' }]
       : step === 1
-        ? [{ label: 'Prefill vs Decode', tone: 'q' }, { label: '五问法则', tone: 'kv' }]
+        ? [{ label: '上下双图 1:1', tone: 'kv' }, { label: '7 步数据搬运', tone: 'hot' }]
         : step === 2
           ? [{ label: 'M ≤ M_cap', tone: 'q' }, { label: '141.1 → 78.6 GB', tone: 'ok' }]
           : step === 3
@@ -66,8 +66,8 @@ export default function Ch1IntroStage({ onJumpChapter, onStepVisited }) {
       onJumpChapter={onJumpChapter}
       onStepVisited={onStepVisited}
     >
-      {step === 0 && <HardwareDualMapStep />}
-      {step === 1 && <FactoryMentalModelStep />}
+      {step === 0 && <FactoryMentalModelStep />}
+      {step === 1 && <HardwareDualMapStep />}
       {step === 2 && <CapacityBudgetStep />}
       {step === 3 && <TimeLowerBoundStep />}
       {step === 4 && <BatchRooflineStep />}

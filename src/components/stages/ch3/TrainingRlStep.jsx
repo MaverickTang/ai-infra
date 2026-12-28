@@ -17,19 +17,14 @@ export default function TrainingRlStep() {
     <div className="stage-stack">
       <Ch3FormulaLadder activeStage={4} />
 
-      {/* Beginner 3-card intro */}
-      <div className="amdahl-intro-grid">
-        <div className="amdahl-intro-card">
-          <strong style={{ color: '#d4735e' }}>① 为什么算力变成 3 倍（6ND）？</strong>
-          推理只做前向（<code>2mkn</code>）；训练算完误差后还得倒推两趟——既要算传给上一层的 <strong>dX（2mkn）</strong>，又要算用来改参数的 <strong>dW（2mkn）</strong>。三趟相加 = <strong>6mkn</strong>！
-        </div>
-        <div className="amdahl-intro-card">
-          <strong style={{ color: '#7ab3f8' }}>② 为什么显存变成 9 倍（18 B/参）？</strong>
-          推理只存 BF16 权重（<code>2 B</code>）；训练怕小梯度在 BF16 下被抹零，得额外用 FP32 存<strong>梯度、主权重、一阶动量 m、二阶动量 v</strong>（共 <code>18 B/参数</code>），还不算中间激活！
-        </div>
-        <div className="amdahl-intro-card">
-          <strong style={{ color: '#eab354' }}>③ RL 为何是“混合怪兽”？</strong>
-          RL（如 DeepSeek-R1）要串联 4 阶段：<strong>① Rollout 逐字生成</strong>（卡带宽，占 60%~80% 耗时）→ <strong>② 参考打分</strong>（Teacher Forcing 并行前向）→ <strong>③ 训练更新</strong> → <strong>④ 同步权重</strong>。
+      <div className="step-lead" style={{ '--lead-tone': '#d4735e' }}>
+        <p>
+          推理只做前向算答案（<code>2mkn</code>）、只存 BF16 权重（<code>2 B/参</code>）；可训练算完误差后得沿着网络<strong>反向传播</strong>两趟——算误差方向 <code>dX</code> 与算参数改动 <code>dW</code>（算力变 <strong>6ND</strong>），还得用 FP32 备齐梯度和 Adam 动量（显存变 <strong>18 B/参</strong>）。强化学习（RL）更是把慢速逐字生成和重型训练绑在同一条流水线上。
+        </p>
+        <div className="step-lead-meta">
+          <span><code>反向传播 / 梯度</code>= 从误差倒推每个参数该往哪调、调多少</span>
+          <span><code>Adam m, v</code>= 一阶动量（惯性方向）与二阶动量（自适应步长）</span>
+          <span><code>GRPO 零梯度</code>= 同题 8 条回答全对或全错时拉不开差距，算完直接作废</span>
         </div>
       </div>
 
@@ -87,22 +82,72 @@ export default function TrainingRlStep() {
           </div>
         </div>
 
-        {/* 3-Pass Flow Diagram */}
+        {/* 3-Pass Flow Diagram with exact matrix shapes */}
         <div className="three-pass-strip">
           <div className="pass-box" style={{ borderColor: 'rgba(122,179,248,0.45)' }}>
             <span className="mono" style={{ color: '#7ab3f8', fontSize: '0.72rem' }}>第 1 趟 · 前向（2mkn）</span>
             <strong>Y = X · W</strong>
+            <span className="mono" style={{ color: '#7ab3f8', fontSize: '0.72rem' }}>[m,k] × [k,n] → [m,n]</span>
             <span className="pass-sub">算完必须把输入 X 留在显存里！</span>
           </div>
           <div className="pass-box" style={{ borderColor: 'rgba(234,179,84,0.45)' }}>
             <span className="mono" style={{ color: '#eab354', fontSize: '0.72rem' }}>第 2 趟 · 反向 dX（2mkn）</span>
             <strong>dX = dY · Wᵀ</strong>
+            <span className="mono" style={{ color: '#eab354', fontSize: '0.72rem' }}>[m,n] × [n,k] → [m,k]</span>
             <span className="pass-sub">把误差继续往前一层传</span>
           </div>
           <div className="pass-box" style={{ borderColor: 'rgba(212,115,94,0.45)' }}>
             <span className="mono" style={{ color: '#d4735e', fontSize: '0.72rem' }}>第 3 趟 · 反向 dW（2mkn）</span>
             <strong>dW = Xᵀ · dY</strong>
+            <span className="mono" style={{ color: '#d4735e', fontSize: '0.72rem' }}>[k,m] × [m,n] → [k,n]</span>
             <span className="pass-sub">用完 X 后才能释放！</span>
+          </div>
+        </div>
+
+        {/* Extra Forward Activation Memory & Checkpointing Hint Bar */}
+        <div
+          style={{
+            marginTop: 10,
+            padding: '10px 12px',
+            background: '#0c0c0f',
+            border: '1px dashed rgba(234,179,84,0.38)',
+          }}
+        >
+          <div className="svg-wrap wide-scroll">
+            <svg viewBox="0 0 740 54" width="100%" role="img" aria-label="前向激活内存额外估算与重算权衡示意">
+              <defs>
+                <pattern id="ch3-act-hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+                  <line x1="0" y1="0" x2="0" y2="8" stroke="rgba(234,179,84,0.36)" strokeWidth="2.5" />
+                </pattern>
+              </defs>
+              {/* Static 18/16 B/param block */}
+              <rect x="8" y="8" width="290" height="22" fill="rgba(122,179,248,0.22)" stroke="#7ab3f8" strokeWidth="1" />
+              <text x="153" y="23" textAnchor="middle" fill="#f2efe9" fontSize="9.8" fontFamily="var(--mono)">
+                {`以上静态 ${tr.bytesPerParam} B/参（${tr.staticGB.toFixed(1)} GB）`}
+              </text>
+
+              {/* Extra activation X block */}
+              <rect x="302" y="8" width="214" height="22" fill="url(#ch3-act-hatch)" stroke="#eab354" strokeWidth="1" strokeDasharray="4 2" />
+              <rect x="302" y="8" width="214" height="22" fill="rgba(234,179,84,0.10)" />
+              <text x="409" y="23" textAnchor="middle" fill="#eab354" fontSize="9.8" fontFamily="var(--mono)">
+                + 未计入：前向留存激活 X
+              </text>
+
+              {/* Arrow to checkpointing */}
+              <line x1="522" y1="19" x2="544" y2="19" stroke="#63d48c" strokeWidth="1.4" />
+              <polygon points="544,15.5 551,19 544,22.5" fill="#63d48c" />
+
+              {/* Checkpointing tradeoff pill */}
+              <rect x="556" y="6" width="176" height="26" fill="rgba(99,212,140,0.11)" stroke="rgba(99,212,140,0.55)" strokeWidth="1" />
+              <text x="644" y="22.5" textAnchor="middle" fill="#63d48c" fontSize="9.6" fontFamily="var(--mono)">
+                重算：+33% 算力换显存骤降
+              </text>
+
+              {/* Bottom note */}
+              <text x="8" y="45" fill="#a19f9a" fontSize="9.4">
+                激活 X 随 batch × 序列长度 × 层数线性膨胀；开启激活检查点（Gradient Checkpointing）只存层边界，反向时重算 1 趟前向（6ND → 8ND）。
+              </text>
+            </svg>
           </div>
         </div>
       </div>
@@ -145,10 +190,20 @@ export default function TrainingRlStep() {
             title="训练计算量粗算公式"
             tone="#d4735e"
             shapeTex={String.raw`2 + 2 + 2 = 6`}
-            tex={String.raw`F_{\mathrm{train}} \approx 6 \times N \times D`}
-            summary="前向 2ND + 反向 dX 2ND + 反向 dW 2ND = 6ND。注意 Qwen3-8B 在 8K 序列下精确值是 431.37 TFLOPs，比 6ND（402.59 T）高 7.15%——因为 6ND 漏算了注意力的二次方交互（反向还是前向的 2 倍！），同时多算了只查表不做乘法的 Embedding。"
+            tex={String.raw`\begin{aligned}
+F_{\mathrm{train}} &\approx 6 \times N \times D
+\end{aligned}`}
+            summary="其中 N 是模型参数量，D 是总训练 Token 数。前向 2ND + 反向 dX 2ND + 反向 dW 2ND = 6ND。注意 Qwen3-8B 在 8K 序列下精确值是 431.37 TFLOPs，比 6ND（402.59 T）高 7.15%——因为 6ND 漏算了注意力的二次方交互（反向还是前向的 2 倍！），同时多算了只查表不做乘法的 Embedding。"
             liveStrip={<span className="mono">{`6 × ${paramsB.toFixed(2)}B × 8,192 = ${tr.flops6ND_T.toFixed(2)} TFLOPs`}</span>}
-          />
+          >
+            <FormulaDetailFold title="每个符号与 6 = 2+2+2 含义" tag="符号含义" tone="#d4735e">
+              <div className="formula-subgrid">
+                <div className="formula-subcard"><div className="formula-subcard-title" style={{ color: '#7ab3f8' }}>N（模型参数量）</div>例如 Qwen3-8B 约为 <code>8.19B</code> 个参数。</div>
+                <div className="formula-subcard"><div className="formula-subcard-title" style={{ color: '#eab354' }}>D（总训练 Token 数）</div>模型一共“读过”多少个 Token（此处按单条 <code>8,192</code> Token 估算单步前反向）。</div>
+                <div className="formula-subcard"><div className="formula-subcard-title" style={{ color: '#d4735e' }}>6 = 2 + 2 + 2</div>前向矩阵乘（<code>2ND</code>）+ 反向求输入梯度 <code>dX</code>（<code>2ND</code>）+ 反向求权重梯度 <code>dW</code>（<code>2ND</code>）。</div>
+              </div>
+            </FormulaDetailFold>
+          </FormulaStepCard>
           <FormulaBridge from="搞清计算量" to="为什么 8B 也要塞爆单卡 H100？">
             把 5 份静态状态字节数相加，再乘总参数量 N。
           </FormulaBridge>
@@ -158,7 +213,10 @@ export default function TrainingRlStep() {
             title="混合精度 Adam 静态显存"
             tone="#7ab3f8"
             shapeTex={String.raw`18\text{ B/参数} = 9\times`}
-            tex={String.raw`M_{\mathrm{static}} = N \times (2 + 4 + 4 + 4 + 4)\text{ B} = 18 N`}
+            tex={String.raw`\begin{aligned}
+M_{\mathrm{static}} &= N \times (2 + 4 + 4 + 4 + 4)\text{ B} \\
+&= 18 N
+\end{aligned}`}
             summary="2（BF16 权重）+ 4（FP32 梯度，若 BF16 则为 2）+ 4（FP32 主权重）+ 4（一阶动量 m）+ 4（二阶动量 v）= 18 字节/参数！"
             liveStrip={<span className="mono">{`${paramsB.toFixed(2)}B × ${tr.bytesPerParam} B = ${tr.staticGB.toFixed(2)} GB`}</span>}
           >
@@ -174,10 +232,19 @@ export default function TrainingRlStep() {
             title="RL 有效保留率放大公式"
             tone="#eab354"
             shapeTex={String.raw`a \in (0, 1]`}
-            tex={String.raw`n_{\mathrm{generate}} \approx \frac{n_{\mathrm{keep}}}{a}`}
+            tex={String.raw`\begin{aligned}
+n_{\mathrm{generate}} &\approx \frac{n_{\mathrm{keep}}}{a}
+\end{aligned}`}
             summary="需要留下的有效样本数 ÷ 保留率 a = 前面必须先生成的期望样本数。a 从 50% 掉到 25%，前面的 Rollout 耗时直接翻倍。"
             liveStrip={<span className="mono">{`128 ÷ ${acceptRate.toFixed(2)} = ${Math.round(rl.nGenerate)} 条`}</span>}
-          />
+          >
+            <FormulaDetailFold title="每个符号含义与 RL 4 阶段耗时分布" tag="符号 + 流程" tone="#eab354" defaultOpen={false}>
+              <div className="formula-subgrid">
+                <div className="formula-subcard"><div className="formula-subcard-title" style={{ color: '#eab354' }}>n_keep, a</div>目标保留 <code>128</code> 条有区分度的样本；若有效率 <code>a=0.5</code>（一半题目全对或全错无梯度），就得先生成 <code>256</code> 条轨迹。</div>
+                <div className="formula-subcard"><div className="formula-subcard-title" style={{ color: '#d4735e' }}>Rollout 为何占 60%–80%？</div>因为生成阶段是串行逐字 Decode（卡带宽），随后打分、更新和权重同步反而都能并行跑。</div>
+              </div>
+            </FormulaDetailFold>
+          </FormulaStepCard>
         </div>
       </MathDeepDive>
     </div>

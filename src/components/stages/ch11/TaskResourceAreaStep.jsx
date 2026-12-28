@@ -24,19 +24,10 @@ export default function TaskResourceAreaStep() {
     <div className="stage-stack">
       <Ch11FormulaLadder activeStage={1} />
 
-      <div className="amdahl-intro-grid">
-        <div className="amdahl-intro-card">
-          <strong style={{ color: '#d4735e' }}>① CPU 空着 18 核为啥已经爆内存？</strong>
-          每秒 10 项任务、每项 3 轮（9s 等模型 + 1s 跑工具）：CPU 只占 <strong>30/48 核 (62.5%)</strong>，但沙箱一直干等模型，按 Little 定律平均常驻 <strong>300 个环境 × 2 GiB = 600 GiB &gt; 358 GiB！</strong>
-        </div>
-        <div className="amdahl-intro-card">
-          <strong style={{ color: '#eab354' }}>② 模型变慢还会拖爆工具机？</strong>
-          如果单次模型调用从 <code>9s</code> 拖慢到 <strong>12s</strong>，工具一核没多算（仍 30 核），但环境驻留时间拉长到 39s，内存直接炸到 <strong>780 GiB (218%!)</strong>，模型并发也冲破 320 槽！
-        </div>
-        <div className="amdahl-intro-card">
-          <strong style={{ color: '#52d1a0' }}>③ 怎么一口气把 600 GiB 砍到 180 GiB？</strong>
-          把目录放持久存储里，改成<strong>每轮重建（2s 准备 + 1s 工具）</strong>——内存面积从 <code>60 → 18 GiB·s</code>，只多花 <strong>3 个 CPU 核</strong>（30→33 核）！
-        </div>
+      <div className="step-lead" style={{ '--lead-tone': '#7ab3f8' }}>
+        <p>
+          Agent 工具沙箱的瓶颈常出人意料：48 核机器 CPU 才用到 <strong>30 核（62.5%）</strong>，但因为每项任务大部分时间都在等模型回复，沙箱一直躺着白占内存——按 Little 定律稳态同时常驻 <strong>300 个环境 × 2 GiB = 600 GiB</strong>，直接爆穿 <code>358 GiB</code>。只要模型一变慢，工具一核没多算也会跟着爆内存；改成“每轮重建”就能一口气压回 <strong>180 GiB</strong>。
+        </p>
       </div>
 
       {/* Lab A: Interactive 3-Round Task Timeline & Memory Area */}
@@ -143,10 +134,17 @@ export default function TaskResourceAreaStep() {
             title="平台常驻环境数（Little 定律）"
             tone="#7ab3f8"
             shapeTex={String.raw`300\text{ envs}`}
-            tex={String.raw`\overline N_{\mathrm{env}} = \lambda_{\mathrm{env}} \cdot \overline T_{\mathrm{env}} = 10 \times 30 = 300`}
+            tex={String.raw`\begin{aligned}
+\overline N_{\mathrm{env}} &= \lambda_{\mathrm{env}} \cdot \overline T_{\mathrm{env}} \\
+&= 10 \times 30 = 300
+\end{aligned}`}
             summary="每秒进来 10 个任务、每个占环境 30 秒，稳态下机器里就同时躺着 300 个环境（600 GiB）！"
             liveStrip={<span>{`当前：每项任务 ${cur.envAreaGiBS} GiB·s × 10/s = ${cur.memGiB.toFixed(0)} GiB`}</span>}
-          />
+          >
+            <FormulaDetailFold title="为什么“GiB·s 面积”比单看内存大小更管用？" tag="面积直觉" tone="#7ab3f8" defaultOpen={false}>
+              <p>每个环境占 <code>2 GiB</code>、躺了 <code>30 s</code>，占用面积是 <code>60 GiB·s</code>。把“等待模型”那 21 秒从驻留期里踢掉后，面积缩到 <code>18 GiB·s</code>——只要到达率 <code>λ</code> 不变，机器上的平均内存消耗就等比例缩到 <code>30%</code>。</p>
+            </FormulaDetailFold>
+          </FormulaStepCard>
           <FormulaBridge>
             既然内存被等待期吃光，第 2 步拆开沙箱内部看看怎么“少加载 + 按需重建”把 600 GiB 压平。
           </FormulaBridge>
@@ -156,10 +154,13 @@ export default function TaskResourceAreaStep() {
             title="串行任务总时长"
             tone="#eab354"
             shapeTex={String.raw`21\text{ vs }30\text{ s}`}
-            tex={String.raw`T_{\mathrm{task}} = T_{\mathrm{queue}} + T_{\mathrm{prepare}} + \sum_{r=1}^{R}(T_{\mathrm{model},r} + T_{\mathrm{tool},r}) + T_{\mathrm{commit}}`}
+            tex={String.raw`\begin{aligned}
+T_{\mathrm{task}} &= T_{\mathrm{queue}} + T_{\mathrm{prepare}} + T_{\mathrm{commit}} \\
+&\quad + \sum_{r=1}^{R}(T_{\mathrm{model},r} + T_{\mathrm{tool},r})
+\end{aligned}`}
             summary="三轮工具总共才 3 秒，把准备工作藏进模型调用里之后，决定能否卡进 24 秒期限的只剩模型速度。"
           >
-            <FormulaDetailFold label="为什么 DSec 敢给 CPU 做超卖？">
+            <FormulaDetailFold title="为什么 DSec 敢给 CPU 做超卖？">
               <p>DeepSeek DSec 线上统计发现，90% 的沙箱平均 CPU 利用率不到 5%（大部分时间干等模型），所以单台机器才能稳跑 3,200 个容器或 800 个 microVM——真正的天花板是内存！</p>
             </FormulaDetailFold>
           </FormulaStepCard>

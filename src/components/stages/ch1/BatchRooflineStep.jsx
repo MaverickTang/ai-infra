@@ -18,6 +18,7 @@ export default function BatchRooflineStep() {
   const [gpuId, setGpuId] = useState('h100');
   const [precisionId, setPrecisionId] = useState('int8');
   const [batchIdx, setBatchIdx] = useState(0); // index into BATCH_MARKS
+  const [includeKv, setIncludeKv] = useState(false);
 
   const gpu = GPUS[gpuId];
   const prec = PRECISIONS[precisionId];
@@ -25,10 +26,13 @@ export default function BatchRooflineStep() {
   const model = MODELS.llama70b;
 
   const weightReadGB = precisionId === 'int8' ? 70 : model.weightGB[precisionId];
+  const effBw = weightReadGB / (model.approxParams / 1e9);
+  const kvReadGB = includeKv ? (batch * 8192 * model.kvKiBPerTok * 1024) / 1e9 : 0;
   const res = calcTimeBounds({
     params: model.approxParams,
     bytesPerParam: prec.bytesPerParam,
     weightReadGB,
+    kvReadGB,
     batch,
     bwGBs: gpu.bwGBs,
     piTflops: gpu.piTflops,
@@ -81,6 +85,12 @@ export default function BatchRooflineStep() {
   return (
     <div className="stage-stack">
       <Ch1FormulaLadder activeStage={5} />
+
+      <div className="step-lead" style={{ '--lead-tone': '#eab354' }}>
+        <p>
+          既然单用户 Decode 搬 1 趟权重（心算近似 <code>70 GB</code>，对应第 3 节精确账本 <code>73.73 GB</code>）几乎全花在等数据上，那就把 <strong>B 个用户拼成一批</strong>共享这一次搬运——拖动 B 看工作点怎么沿斜坡爬上 Roofline 拐点，同时留意「吞吐涨了，单用户没变快」和 8K KV 显存反噬。
+        </p>
+      </div>
 
       <div className="panel-box">
         {/* Controls */}
@@ -143,6 +153,13 @@ export default function BatchRooflineStep() {
             onClick={() => setBatchIdx(BATCH_MARKS.indexOf(148))}
           >
             跳到 B=148
+          </button>
+          <button
+            type="button"
+            className={`seg-btn ${includeKv ? 'active' : ''}`}
+            onClick={() => setIncludeKv((v) => !v)}
+          >
+            {includeKv ? '✓ 已含 8K KV 读取' : '含 8K KV 读取'}
           </button>
         </div>
 
@@ -225,7 +242,7 @@ export default function BatchRooflineStep() {
             />
             <circle cx={plot.dotX} cy={plot.dotY} r="7" fill="#f2efe9" stroke={gpu.tone} strokeWidth="2.5" />
             {(() => {
-              const labelW = 192;
+              const labelW = 216;
               const rawX = plot.dotX > 480 ? plot.dotX - labelW - 10 : plot.dotX + 10;
               const clampedX = Math.max(plot.padL + 6, Math.min(760 - plot.padR - labelW - 4, rawX));
               const rawY = plot.dotY < 96 ? plot.dotY + 14 : plot.dotY - 28;
@@ -326,11 +343,16 @@ export default function BatchRooflineStep() {
             title="算术强度 I：每搬 1 字节，顺手算了几次？"
             tone="#7ab3f8"
             shapeTex={String.raw`\text{FLOPs / Byte}`}
-            tex={String.raw`I(B) = \frac{F(B)}{R_W} = \frac{2 \times B \times N}{b_W \times N} = \frac{2 B}{b_W}`}
+            tex={String.raw`\begin{aligned}
+I(B) &= \frac{F(B)}{R_W} = \frac{2 \times B \times N}{b_W \times N} \\
+&= \frac{2 B}{b_W}
+\end{aligned}`}
             summary="用“总运算次数 F(B) 除以 总权重读取量 R_W”。神奇的是参数量 N 在分子分母里同时出现、直接约掉了——所以不管模型是 8B 还是 70B，只要每参数字节数 b_W 和并发 B 一样，它们的“计算/搬运比”几乎相同！"
             liveStrip={
               <span className="mono">
-                {`当前：B=${batch}, b_W=${prec.bytesPerParam} B → I = (2 × ${batch}) ÷ ${prec.bytesPerParam} = ${res.arithmeticIntensity.toFixed(1)} FLOPs/Byte`}
+                {includeKv
+                  ? `当前（含 8K KV）：B=${batch}, R_总=${res.totalReadGB.toFixed(2)} GB (权重 ${weightReadGB.toFixed(1)} + KV ${kvReadGB.toFixed(2)}) → I = ${res.flopsG.toFixed(0)} G ÷ ${res.totalReadGB.toFixed(2)} GB = ${res.arithmeticIntensity.toFixed(1)} FLOPs/Byte`
+                  : `当前：B=${batch}, R_W=${weightReadGB.toFixed(2)} GB (等效 b_W=${effBw.toFixed(2)} B/参) → I = ${res.flopsG.toFixed(0)} G ÷ ${res.totalReadGB.toFixed(2)} GB = ${res.arithmeticIntensity.toFixed(1)} FLOPs/Byte`}
               </span>
             }
           >
@@ -353,7 +375,10 @@ export default function BatchRooflineStep() {
             title="批处理转折点 B*（Roofline 拐点）"
             tone="#d4735e"
             shapeTex={String.raw`I^* = \Pi / \beta`}
-            tex={String.raw`\frac{2 B_*}{b_W} = \frac{\Pi}{\beta} \;\Longrightarrow\; B_* = \frac{b_W \times \Pi}{2 \times \beta}`}
+            tex={String.raw`\begin{aligned}
+\frac{2 B_*}{b_W} &= \frac{\Pi}{\beta} \\
+\Longrightarrow\; B_* &= \frac{b_W \times \Pi}{2 \times \beta}
+\end{aligned}`}
             summary="左边 2B*/b_W 是“任务要求每搬 1 字节顺手算几次”，右边 Π/β 是“显卡硬件每搬 1 字节的时间里最多能算几次”。令两者相等解出 B*：B < B* 卡在带宽斜坡，B > B* 撞上算力平顶。"
             liveStrip={
               <span className="mono">
@@ -400,7 +425,10 @@ export default function BatchRooflineStep() {
             title="修正后的完整单步下界（含 KV 读取）"
             tone="#4fd1c5"
             shapeTex={String.raw`R_{\mathrm{total}} = R_W + B \cdot R_{\mathrm{state},1}`}
-            tex={String.raw`T_{\mathrm{step}} \approx \max\!\left(\frac{B \times F_1}{\Pi},\;\frac{R_W + B \times R_{\mathrm{state},1}}{\beta}\right)`}
+            tex={String.raw`\begin{aligned}
+T_{\mathrm{step}} \approx \max\!\Biggl(&\frac{B \times F_1}{\Pi}, \\
+&\frac{R_W + B \times R_{\mathrm{state},1}}{\beta}\Biggr)
+\end{aligned}`}
             summary="注意分母里谁乘了 B、谁没乘 B：权重 R_W 全员共享读 1 遍，所以不乘 B；但每人聊天内容不同，必须每人读一份，所以 R_state,1 要乘 B！"
           >
             <FormulaDetailFold title="反直觉追问：为什么每张卡都在追求更低的 b_W（量化）？" tag="直觉" tone="#eab354">

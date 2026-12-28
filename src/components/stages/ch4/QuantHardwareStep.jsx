@@ -4,10 +4,33 @@ import MathDeepDive from '../../MathDeepDive.jsx';
 import { FormulaBridge, FormulaDetailFold, FormulaStepCard } from '../../FormulaFlow.jsx';
 import Ch4FormulaLadder from './Ch4FormulaLadder.jsx';
 
+function quantizeInt4Sym(group) {
+  const maxAbs = Math.max(...group.map((v) => Math.abs(v)));
+  const scale = maxAbs > 0 ? maxAbs / 7 : 1;
+  return group.map((x) => {
+    const q = Math.max(-7, Math.min(7, Math.round(x / scale)));
+    const xHat = q * scale;
+    const errPct = x !== 0 ? (Math.abs(xHat - x) / Math.abs(x)) * 100 : 0;
+    return { x, scale, q, xHat, errPct };
+  });
+}
+
 export default function QuantHardwareStep() {
   const [fmtId, setFmtId] = useState('mxfp4');
   const [fused, setFused] = useState(true);
   const [phase, setPhase] = useState('decode'); // 'decode' | 'prefill'
+  const [splitGroup, setSplitGroup] = useState(false);
+  const [outlier, setOutlier] = useState(100);
+
+  const toyValues = [0.1, 0.2, 0.3, outlier];
+  const toyQuant = splitGroup
+    ? [...quantizeInt4Sym([0.1, 0.2, 0.3]), ...quantizeInt4Sym([outlier])]
+    : quantizeInt4Sym(toyValues);
+  const normalScale = toyQuant[0].scale;
+  const outlierItem = toyQuant[3];
+  const normalCollapsed = toyQuant.slice(0, 3).every((item) => item.q === 0);
+  const mapNormalX = (v) => 44 + (Math.max(0, Math.min(0.35, v)) / 0.35) * 430;
+  const int4Ticks = splitGroup ? Array.from({ length: 8 }, (_, k) => k * normalScale) : [0];
 
   const fmt = QUANT_FORMATS.find((f) => f.id === fmtId) || QUANT_FORMATS[2];
   const res = calcQuantTraffic({
@@ -24,18 +47,13 @@ export default function QuantHardwareStep() {
     <div className="stage-stack">
       <Ch4FormulaLadder activeStage={3} />
 
-      <div className="amdahl-intro-grid">
-        <div className="amdahl-intro-card">
-          <strong style={{ color: '#52d1a0' }}>① 为什么要发明 FP8 / MXFP4？</strong>
-          既然搬 1 字节又慢又费电，最直接的办法就是把 2 字节（BF16）的权重压成 1 字节甚至 <strong>0.5 字节（4-bit）</strong>，传送带一下能运 2–4 倍多！
-        </div>
-        <div className="amdahl-intro-card">
-          <strong style={{ color: '#eab354' }}>② 压完怎么防止数字全糊成一团？</strong>
-          按小队“分组缩放”（比如每 32 个数字共用 1 字节缩放系数）。所以真实体积不止 <code>n·b/8</code>，还要加一笔 <strong>元数据账</strong>（MXFP4 多 +6.25%）。
-        </div>
-        <div className="amdahl-intro-card">
-          <strong style={{ color: '#d4735e' }}>③ 最致命的反直觉坑在哪？</strong>
-          如果写了个笨程序“先把 4-bit 权重还原成 BF16 写回显存，再启动矩阵乘去读”，总流量会暴涨到 <strong>72.5 MiB</strong>，比不量化还慢一倍多！
+      <div className="step-lead" style={{ '--lead-tone': '#52d1a0' }}>
+        <p>
+          既然搬 1 字节又慢又费电，最直接的办法是把 2 字节权重压成 1 字节（FP8）甚至 <strong>0.5 字节（MXFP4）</strong>，每 32 个数配 1 字节缩放系数保精度。但若写成“先还原 BF16 写回显存、再读回来算”，总流量反暴涨到 <strong>72.5 MiB</strong>，比不量化还慢一倍多。
+        </p>
+        <div className="step-lead-meta">
+          <span><code>分组缩放（Group Scaling）</code>= 每 g 个低精度数共用 1 个高精度比例尺</span>
+          <span><code>W4A16</code>= 权重 4-bit + 激活 16-bit（Decode 提带宽）</span>
         </div>
       </div>
 
@@ -93,6 +111,159 @@ export default function QuantHardwareStep() {
         </div>
       </div>
 
+      {/* Lab A2: 4-Number Outlier INT4 Group Scaling Toy */}
+      <div className="panel-box">
+        <div className="mono panel-kicker">实验 A2 · 4 数字离群值量化交互玩具（为什么非要分组缩放？）</div>
+
+        <div className="sub-toolbar">
+          <button
+            type="button"
+            className={`seg-btn ${!splitGroup ? 'active' : ''}`}
+            onClick={() => setSplitGroup(false)}
+          >
+            整组 4 数共用 1 个 INT4 Scale
+          </button>
+          <button
+            type="button"
+            className={`seg-btn ${splitGroup ? 'active' : ''}`}
+            onClick={() => setSplitGroup(true)}
+          >
+            拆成两组（隔离离群值）
+          </button>
+        </div>
+
+        <div className="vlm-slider-row" style={{ marginBottom: 10 }}>
+          <span className="mono">{`第 4 个离群值大小：${outlier.toFixed(1)}（前 3 数固定为 0.1, 0.2, 0.3）`}</span>
+          <input
+            type="range"
+            min="10"
+            max="100"
+            step="10"
+            value={outlier}
+            onChange={(e) => setOutlier(Number(e.target.value))}
+          />
+        </div>
+
+        <div className="svg-wrap wide-scroll">
+          <svg viewBox="0 0 740 156" width="100%" role="img" aria-label="4 数字离群值在共用与分组 INT4 Scale 下的刻度对比图">
+            <rect x="0" y="0" width="740" height="156" fill="#0f0f11" stroke="rgba(255,255,255,0.08)" strokeWidth="1" />
+
+            {/* Left Zoom Panel: Normal range [0 .. 0.35] */}
+            <rect x="18" y="14" width="482" height="122" fill="#18181d" stroke={splitGroup ? 'rgba(82,209,160,0.4)' : 'rgba(212,115,94,0.42)'} strokeWidth="1.2" />
+            <text x="30" y="32" fill="#f2efe9" fontSize="10.2" fontWeight="600">放大刻度区 [0.00 ~ 0.35]（3 个正常权重）</text>
+            <text x="488" y="32" textAnchor="end" fill={splitGroup ? '#52d1a0' : '#d4735e'} fontSize="9.2" fontFamily="var(--mono)">
+              {splitGroup
+                ? `步长 s = ${normalScale.toFixed(3)}（7 格铺满区间）`
+                : `步长 s = ${normalScale.toFixed(2)}（远大于 0.35）`}
+            </text>
+
+            {/* Axis line */}
+            <line x1="44" y1="82" x2="474" y2="82" stroke="rgba(255,255,255,0.22)" strokeWidth="1.4" />
+
+            {/* INT4 grid ticks inside [0..0.35] */}
+            {int4Ticks.map((tickVal, k) => {
+              const tx = mapNormalX(tickVal);
+              return (
+                <g key={`tick-${k}`}>
+                  <line
+                    x1={tx}
+                    y1={73}
+                    x2={tx}
+                    y2={91}
+                    stroke={splitGroup ? '#52d1a0' : '#d4735e'}
+                    strokeWidth={k === 0 ? 1.8 : 1.1}
+                    opacity={k === 0 ? 0.9 : 0.45}
+                  />
+                </g>
+              );
+            })}
+
+            {!splitGroup && (
+              <g>
+                <line x1="452" y1="68" x2="484" y2="68" stroke="#d4735e" strokeWidth="1.2" strokeDasharray="3 2" />
+                <text x="488" y="102" textAnchor="end" fill="#d4735e" fontSize="8.8" fontFamily="var(--mono)">
+                  {`下一格 q=1 在 ${normalScale.toFixed(2)} →`}
+                </text>
+              </g>
+            )}
+
+            {/* Plot 3 normal numbers: original vs quantized */}
+            {toyQuant.slice(0, 3).map((item, idx) => {
+              const ox = mapNormalX(item.x);
+              const qx = mapNormalX(item.xHat);
+              const qColor = splitGroup ? '#52d1a0' : '#d4735e';
+              return (
+                <g key={`norm-${idx}`}>
+                  <line x1={ox} y1={71} x2={qx} y2={93} stroke={qColor} strokeWidth="1.2" strokeDasharray={splitGroup ? '2 2' : '3 2'} opacity="0.85" />
+                  <circle cx={ox} cy={68} r="4.5" fill="#0f0f11" stroke="#7ab3f8" strokeWidth="2" />
+                  <text x={ox} y={55} textAnchor="middle" fill="#7ab3f8" fontSize="9.2" fontFamily="var(--mono)">
+                    {`原 ${item.x.toFixed(1)}`}
+                  </text>
+                  <circle cx={qx} cy={96} r="4.5" fill={qColor} />
+                  {splitGroup && (
+                    <text x={qx} y={118} textAnchor="middle" fill="#52d1a0" fontSize="8.8" fontFamily="var(--mono)">
+                      {`${item.xHat.toFixed(3)} (${item.errPct.toFixed(0)}%)`}
+                    </text>
+                  )}
+                </g>
+              );
+            })}
+
+            {normalCollapsed && (
+              <g>
+                <circle cx="44" cy="96" r="8" fill="rgba(212,115,94,0.22)" stroke="#d4735e" strokeWidth="1.4" />
+                <text x="44" y="99" textAnchor="middle" fill="#f2efe9" fontSize="8" fontWeight="700" fontFamily="var(--mono)">×3</text>
+                <text x="58" y="118" fill="#d4735e" fontSize="9.2" fontWeight="600" fontFamily="var(--mono)">
+                  全部塌缩为 0.00（误差 100%！）
+                </text>
+              </g>
+            )}
+
+            {/* Axis break marker */}
+            <text x="508" y="86" textAnchor="middle" fill="#6c6a66" fontSize="11" fontFamily="var(--mono)">//</text>
+
+            {/* Right Panel: Isolated Outlier */}
+            <rect x="516" y="14" width="206" height="122" fill="#18181d" stroke={splitGroup ? 'rgba(82,209,160,0.4)' : 'rgba(234,179,84,0.45)'} strokeWidth="1.2" />
+            <text x="619" y="32" textAnchor="middle" fill="#eab354" fontSize="10.2" fontWeight="600">{`离群值 [${outlier.toFixed(0)}]`}</text>
+            <text x="619" y="49" textAnchor="middle" fill="#a19f9a" fontSize="8.8" fontFamily="var(--mono)">
+              {`s = ${outlierItem.scale.toFixed(2)} · q = ${outlierItem.q}`}
+            </text>
+
+            <line x1="542" y1="82" x2="692" y2="82" stroke="rgba(255,255,255,0.22)" strokeWidth="1.4" />
+            <line x1="542" y1="74" x2="542" y2="90" stroke="rgba(255,255,255,0.25)" strokeWidth="1.2" />
+            <line x1="692" y1="74" x2="692" y2="90" stroke="#eab354" strokeWidth="1.6" />
+            <text x="542" y="102" textAnchor="middle" fill="#6c6a66" fontSize="8.2" fontFamily="var(--mono)">0</text>
+            <text x="692" y="102" textAnchor="middle" fill="#eab354" fontSize="8.2" fontFamily="var(--mono)">{outlier.toFixed(0)}</text>
+
+            <circle cx="692" cy="68" r="4.5" fill="#0f0f11" stroke="#eab354" strokeWidth="2" />
+            <circle cx="692" cy="96" r="4.5" fill="#63d48c" />
+            <text x="615" y="72" textAnchor="middle" fill="#eab354" fontSize="8.8" fontFamily="var(--mono)">{`原 ${outlier.toFixed(1)}`}</text>
+            <text x="615" y="96" textAnchor="middle" fill="#63d48c" fontSize="8.8" fontFamily="var(--mono)">{`还原 ${outlierItem.xHat.toFixed(1)}`}</text>
+
+            <text x="619" y="120" textAnchor="middle" fill={splitGroup ? '#52d1a0' : '#d4735e'} fontSize="8.8" fontWeight="600">
+              {splitGroup ? '独占 Scale · 隔离保护' : '拉爆同组 Scale 污染前 3 数'}
+            </text>
+
+            {/* Bottom Legend */}
+            <circle cx="30" cy="146" r="3.5" fill="#0f0f11" stroke="#7ab3f8" strokeWidth="1.6" />
+            <text x="39" y="149" fill="#a19f9a" fontSize="8.8">空心点：原始浮点值</text>
+            <circle cx="172" cy="146" r="3.5" fill={splitGroup ? '#52d1a0' : '#d4735e'} />
+            <text x="181" y="149" fill="#a19f9a" fontSize="8.8">实心点：INT4 对称量化还原值 x̂ = q × s（q ∈ [-7, 7]）</text>
+          </svg>
+        </div>
+
+        <div className="vlm-kpi-grid" style={{ marginTop: 10 }}>
+          {toyQuant.map((item, idx) => (
+            <div key={`toy-kpi-${idx}`} className="vlm-kpi">
+              <div className="vlm-kpi-label">{`原值 ${item.x.toFixed(1)} · q=${item.q}`}</div>
+              <div className="vlm-kpi-val" style={{ color: item.errPct >= 50 ? '#d4735e' : '#63d48c' }}>
+                {`${item.xHat.toFixed(idx === 3 ? 1 : splitGroup ? 3 : 2)}（误 ${item.errPct.toFixed(1)}%）`}
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+
       {/* Lab B: Fused vs Unfused Dequant + Decode vs Prefill Selector */}
       <div className="panel-box">
         <div className="mono panel-kicker">实验 B · 片上随路反量化 vs 落盘灾难 + 何时必须“双量化”</div>
@@ -121,32 +292,54 @@ export default function QuantHardwareStep() {
               {isBf16 ? '存 BF16: 32.0 MiB' : `存量化: ${res.quantWeightMiB.toFixed(1)} MiB`}
             </text>
             <text x="91" y="102" textAnchor="middle" fill="#eab354" fontSize="9.5" fontFamily="var(--mono)">
-              {isBf16 ? '无需反量化' : fused ? `总搬运 ${res.totalHbmMiB.toFixed(1)} MiB` : `总搬运 ${res.totalHbmMiB.toFixed(1)} MiB`}
+              {isBf16 ? '无需反量化' : `总搬运 ${res.totalHbmMiB.toFixed(1)} MiB`}
             </text>
 
             {fused || isBf16 ? (
               <>
-                <line x1="162" y1="80" x2="310" y2="80" stroke="#52d1a0" strokeWidth="3" />
-                <polygon points="310,74 324,80 310,86" fill="#52d1a0" />
-                <text x="242" y="68" textAnchor="middle" fill="#52d1a0" fontSize="10" fontFamily="var(--mono)">
+                <line x1="162" y1="80" x2="310" y2="80" stroke={phase === 'prefill' && !isBf16 ? '#eab354' : '#52d1a0'} strokeWidth="3" />
+                <polygon points="310,74 324,80 310,86" fill={phase === 'prefill' && !isBf16 ? '#eab354' : '#52d1a0'} />
+                <text x="242" y="68" textAnchor="middle" fill={phase === 'prefill' && !isBf16 ? '#eab354' : '#52d1a0'} fontSize="10" fontFamily="var(--mono)">
                   {`只读 1 次 ${res.quantWeightMiB.toFixed(1)} MiB`}
                 </text>
 
-                <rect x="326" y="34" width="194" height="92" fill="rgba(82,209,160,0.12)" stroke="#52d1a0" strokeWidth="1.5" />
-                <text x="423" y="64" textAnchor="middle" fill="#52d1a0" fontSize="11.5" fontWeight="600">片上寄存器（随路还原）</text>
-                <text x="423" y="84" textAnchor="middle" fill="#a19f9a" fontSize="10">
-                  {isBf16 ? '直接送进 BF16 矩阵核' : '乘 Scale 变 BF16 不落盘'}
+                <rect
+                  x="326"
+                  y="34"
+                  width="194"
+                  height="92"
+                  fill={phase === 'prefill' && !isBf16 ? 'rgba(234,179,84,0.12)' : 'rgba(82,209,160,0.12)'}
+                  stroke={phase === 'prefill' && !isBf16 ? '#eab354' : '#52d1a0'}
+                  strokeWidth="1.5"
+                />
+                <text x="423" y="62" textAnchor="middle" fill={phase === 'prefill' && !isBf16 ? '#eab354' : '#52d1a0'} fontSize="11" fontWeight="600">
+                  {isBf16 ? '直接通路（BF16）' : phase === 'prefill' ? '激活+权重双量化' : '片上寄存器（随路还原）'}
                 </text>
-                <text x="423" y="103" textAnchor="middle" fill="#63d48c" fontSize="10" fontFamily="var(--mono)">
-                  {isBf16 ? '基准 32.0 MiB' : `比 BF16 省 ${(100 - res.pctOfBf16).toFixed(1)}% 流量`}
+                <text x="423" y="82" textAnchor="middle" fill="#a19f9a" fontSize="9.8">
+                  {isBf16 ? '直接送进 BF16 矩阵核' : phase === 'prefill' ? `${fmt.name} 组内低精度点积` : '乘 Scale 变 BF16 不落盘'}
+                </text>
+                <text x="423" y="102" textAnchor="middle" fill={phase === 'prefill' && !isBf16 ? '#eab354' : '#63d48c'} fontSize="9.8" fontFamily="var(--mono)">
+                  {isBf16 ? '基准 32.0 MiB' : phase === 'prefill' ? '组外再乘缩放因子' : `省 ${(100 - res.pctOfBf16).toFixed(1)}% 流量`}
                 </text>
 
-                <line x1="520" y1="80" x2="578" y2="80" stroke="#7ab3f8" strokeWidth="3" />
-                <polygon points="578,74 592,80 578,86" fill="#7ab3f8" />
+                <line x1="520" y1="80" x2="578" y2="80" stroke={phase === 'prefill' && !isBf16 ? '#eab354' : '#7ab3f8'} strokeWidth="3" />
+                <polygon points="578,74 592,80 578,86" fill={phase === 'prefill' && !isBf16 ? '#eab354' : '#7ab3f8'} />
 
-                <rect x="594" y="34" width="126" height="92" fill="#18181d" stroke="#7ab3f8" strokeWidth="1.5" />
-                <text x="657" y="72" textAnchor="middle" fill="#7ab3f8" fontSize="11.5" fontWeight="600">Tensor Core</text>
-                <text x="657" y="92" textAnchor="middle" fill="#a19f9a" fontSize="10">直接完成乘加</text>
+                <rect
+                  x="594"
+                  y="34"
+                  width="126"
+                  height="92"
+                  fill="#18181d"
+                  stroke={phase === 'prefill' && !isBf16 ? '#eab354' : '#7ab3f8'}
+                  strokeWidth="1.5"
+                />
+                <text x="657" y="68" textAnchor="middle" fill={phase === 'prefill' && !isBf16 ? '#eab354' : '#7ab3f8'} fontSize="10.8" fontWeight="600">
+                  {isBf16 || phase === 'decode' ? 'BF16 Tensor Core' : '低精度矩阵核'}
+                </text>
+                <text x="657" y="88" textAnchor="middle" fill="#a19f9a" fontSize="9.5">
+                  {isBf16 ? '标准基准吞吐' : phase === 'prefill' ? '2×–4× 算力加速' : 'W4A16 提速带宽'}
+                </text>
               </>
             ) : (
               <>
@@ -207,7 +400,9 @@ export default function QuantHardwareStep() {
             title="含缩放因子元数据的真实权重体积"
             tone="#52d1a0"
             shapeTex={String.raw`V_W = \text{Bytes}`}
-            tex={String.raw`V_W = \frac{n \times b}{8} + \frac{n}{g} \times s`}
+            tex={String.raw`\begin{aligned}
+V_W &= \frac{n \times b}{8} + \frac{n}{g} \times s
+\end{aligned}`}
             summary="左边是 n 个权重本身占多少字节（b 位 ÷ 8）；右边是每 g 个权重分成一组后，一共 n/g 组、每组存 s 字节缩放因子。别漏算右边这笔“包装费”！"
             liveStrip={
               <span className="mono">
@@ -215,7 +410,7 @@ export default function QuantHardwareStep() {
               </span>
             }
           >
-            <FormulaDetailFold title="每个符号含义" tag="符号含义" tone="#52d1a0" defaultOpen>
+            <FormulaDetailFold title="每个符号含义" tag="符号含义" tone="#52d1a0" defaultOpen={false}>
               <div className="formula-subgrid">
                 <div className="formula-subcard"><div className="formula-subcard-title" style={{ color: '#7ab3f8' }}>n, b</div>总参数量 n = 4096×4096 ≈ 16.78M；每个权重占 b 个比特（<code>÷8</code> 换算成字节）。</div>
                 <div className="formula-subcard"><div className="formula-subcard-title" style={{ color: '#eab354' }}>g, s</div>分组大小 g（如 MXFP4 每 32 个一组），每组缩放因子占 s 字节（1 B）。</div>
@@ -224,11 +419,11 @@ export default function QuantHardwareStep() {
           </FormulaStepCard>
 
           <FormulaBridge
-            fromLabel="仅量化权重适合 Decode"
-            toLabel="Prefill 想提速 2–4 倍需要连激活 x 一起量化"
-            reason="借分配律把高精度的缩放因子 a_g, b_{g,j} 提到组外，让整组整数/FP4 点积直接交给低精度矩阵单元。"
-            tone="#7ab3f8"
-          />
+            from="仅量化权重适合 Decode"
+            to="Prefill 想提速 2–4 倍需要连激活 x 一起量化"
+          >
+            借分配律把高精度的缩放因子 a<sub>g</sub>, b<sub>g,j</sub> 提到组外，让整组整数/FP4 点积直接交给低精度矩阵单元。
+          </FormulaBridge>
 
           <FormulaStepCard
             step={2}
@@ -236,10 +431,19 @@ export default function QuantHardwareStep() {
             title="激活 + 权重双量化的分组内积"
             tone="#7ab3f8"
             shapeTex={String.raw`\text{FP8/MXFP4 Tensor Core}`}
-            tex={String.raw`y_j \approx \sum_g a_g b_{g,j} \left(\sum_{k \in g} q_{x,k} q_{w,kj}\right)`}
+            tex={String.raw`\begin{aligned}
+y_j &\approx \sum_g a_g b_{g,j} \left(\sum_{k \in g} q_{x,k} q_{w,kj}\right)
+\end{aligned}`}
             summary="括号里全是 4-bit 或 8-bit 的低精度乘加，硬件矩阵单元一次就能高吞吐吞掉整组；出括号后再乘上这一组的浮点缩放因子 a_g · b_{g,j}，加进 FP32 累加器保住精度。"
             liveStrip={<span className="mono">动态激活量化（g=128）可把相对 L2 误差压在 &lt; 2%，但必须和前序算子融合以免多搬一次激活。</span>}
-          />
+          >
+            <FormulaDetailFold title="为什么必须把缩放因子提到括号外面？" tag="算子直觉" tone="#7ab3f8" defaultOpen={false}>
+              <div className="formula-subgrid">
+                <div className="formula-subcard"><div className="formula-subcard-title" style={{ color: '#7ab3f8' }}>括号内 q_x · q_w</div>同一组里所有元素共用同一个缩放比例，直接用 4-bit/8-bit 矩阵核高速做整数/低精度点积。</div>
+                <div className="formula-subcard"><div className="formula-subcard-title" style={{ color: '#eab354' }}>括号外 a<sub>g</sub> · b<sub>g,j</sub></div>等一整组累加完再乘一次高精度缩放因子，既保住动态范围，又只花极少浮点乘法指令。</div>
+              </div>
+            </FormulaDetailFold>
+          </FormulaStepCard>
         </div>
       </MathDeepDive>
     </div>

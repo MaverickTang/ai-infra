@@ -6,7 +6,7 @@ import {
   calcThinkingCost,
 } from '../../../data/ch11Benchmarks.js';
 import MathDeepDive from '../../MathDeepDive.jsx';
-import { FormulaBridge, FormulaStepCard } from '../../FormulaFlow.jsx';
+import { FormulaBridge, FormulaDetailFold, FormulaStepCard } from '../../FormulaFlow.jsx';
 import Ch11FormulaLadder from './Ch11FormulaLadder.jsx';
 
 export default function ModelRoutingPurchaseStep() {
@@ -36,19 +36,10 @@ export default function ModelRoutingPurchaseStep() {
     <div className="stage-stack">
       <Ch11FormulaLadder activeStage={4} />
 
-      <div className="amdahl-intro-grid">
-        <div className="amdahl-intro-card">
-          <strong style={{ color: '#7ab3f8' }}>① 思考砍到 1/10，账单为啥只省 28%？</strong>
-          输入 10K token 花掉 <code>0.020 美元</code>（不变！），思考从 <code>0.010 → 0.001 美元</code>，总价仅从 <strong>0.032 → 0.023 美元 (-28.1%)</strong>；若 30% 因截断重试反而更贵！
-        </div>
-        <div className="amdahl-intro-card">
-          <strong style={{ color: '#52d1a0' }}>② 单价贵 2 倍的 Sonnet 5 为何更省？</strong>
-          它思考少、成功率高（<code>98% vs 80%</code>）：前缀命中率过了 <strong>h* = 79.5%</strong> 就比 Haiku 4.5 便宜；要满足 90% 在 6s 内过测，则必须 <strong>h ≥ 91.8%</strong>！
-        </div>
-        <div className="amdahl-intro-card">
-          <strong style={{ color: '#b497f8' }}>③ 啥时候才该买预留 4×B200？</strong>
-          预留月租 <strong>19,555.2 美元</strong>，按量每项 <code>0.0081 美元</code>，盈亏交点在 <strong>241 万项/月（利用率 78.6%）</strong>——正好等于两档单价之比 <code>6.79 / 8.64</code>！
-        </div>
+      <div className="step-lead" style={{ '--lead-tone': '#b497f8' }}>
+        <p>
+          选模型与买算力不能只盯“每百万 token 单价”：输入 10K 占了账单大头，把思考砍到 1/10 只省 <strong>28.1%</strong>（触发重试还倒亏）；贵 2 倍的 Sonnet 5 因成功率高（<code>98% vs 80%</code>），只要前缀缓存命中率过了 <strong>79.5%</strong> 就反而更便宜，月任务量冲过 <strong>241 万项</strong>再考虑买预留 4×B200。
+        </p>
       </div>
 
       {/* Lab A: Thinking & Prefix Cache */}
@@ -151,7 +142,14 @@ export default function ModelRoutingPurchaseStep() {
             shapeTex={String.raw`h^* = 79.5\%`}
             tex={String.raw`C_B(h) = \frac{0.0088h + 0.0430(1-h)}{0.98}`}
             summary="别只比每百万 token 单价！把思考长度、缓存命中率与任务通过率全放进分子分母，贵 2 倍的模型反而先赢。"
-          />
+          >
+            <FormulaDetailFold title="分子和分母分别怎么得出？" tag="计费拆账" tone="#52d1a0" defaultOpen={false}>
+              <ul>
+                <li>分子是单次调用期望花销：缓存命中（概率 <code>h</code>）只要 <code>$0.0088</code>，未命中（<code>1−h</code>）要 <code>$0.0430</code>。</li>
+                <li>分母除以成功率 <code>0.98</code>（Haiku 只有 <code>0.80</code>），把失败任务的沉没成本均匀摊给每一次成功交付。</li>
+              </ul>
+            </FormulaDetailFold>
+          </FormulaStepCard>
           <FormulaBridge>
             选好模型后，接下来看月任务量能否喂饱预留 GPU 的固定月租。
           </FormulaBridge>
@@ -163,7 +161,11 @@ export default function ModelRoutingPurchaseStep() {
             shapeTex={String.raw`2.41\text{M 项/月}`}
             tex={String.raw`F + Nv < Nc \implies N > \frac{F}{c - v}`}
             summary="当预留新增边际成本 v=0 时，交点利用率恰好等于预留单价 ÷ 按量单价（6.79 / 8.64 = 78.6%）！"
-          />
+          >
+            <FormulaDetailFold title="为什么利用率比值等于单价之比？" tag="采购直觉" tone="#b497f8" defaultOpen={false}>
+              <p><code>F</code> 是每月固定租金（不管跑多少都要付），<code>v</code> 是每多跑一单的增量成本，<code>c</code> 是按量单价。当 <code>v=0</code> 且月产能上限为 <code>N<sub>max</sub></code> 时，交点利用率 <code>N*/N<sub>max</sub> = (F/N<sub>max</sub>) / c</code>，正是“满载预留单价 ÷ 按量单价”。</p>
+            </FormulaDetailFold>
+          </FormulaStepCard>
         </div>
       </MathDeepDive>
     </div>

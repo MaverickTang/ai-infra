@@ -3668,6 +3668,235 @@ a.meta-pill:hover {
   margin-bottom: 12px;
 }
 
+.step-lead {
+  padding: 11px 14px;
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid var(--border);
+  border-left: 2.5px solid var(--lead-tone, var(--accent));
+  font-size: 0.85rem;
+  color: var(--ink-muted);
+  line-height: 1.66;
+}
+
+.step-lead p {
+  margin: 0;
+}
+
+.step-lead strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.step-lead code {
+  color: var(--ink);
+  font-family: var(--mono);
+  font-size: 0.78rem;
+  background: rgba(255, 255, 255, 0.06);
+  padding: 1px 4px;
+  border-radius: 2px;
+}
+
+.step-lead-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin-top: 8px;
+  padding-top: 7px;
+  border-top: 1px dashed rgba(255, 255, 255, 0.08);
+  font-size: 0.76rem;
+  color: var(--ink-subtle);
+  line-height: 1.5;
+}
+
+.chip-distance-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  font-size: 0.75rem;
+}
+
+.chip-dist-node {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(14, 14, 18, 0.9);
+  border-radius: 3px;
+  color: var(--node-tone, var(--ink));
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  white-space: nowrap;
+}
+
+.chip-dist-arrow {
+  color: var(--ink-subtle);
+  font-family: var(--mono);
+  font-size: 0.74rem;
+}
+
+/* ==============================
+   Persistent SystemModelAnchor
+   ============================== */
+.sys-anchor {
+  margin-bottom: 12px;
+  border: 1px solid var(--border);
+  border-top: 2px solid var(--anchor-tone, var(--accent));
+  background: #0d0d10;
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.sys-anchor.is-preview {
+  background: #101016;
+}
+
+.sys-anchor-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  flex-wrap: wrap;
+  padding: 6px 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.sys-anchor-title-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.sys-anchor-kicker {
+  font-size: 0.7rem;
+  letter-spacing: 0.06em;
+  color: var(--ink-muted);
+  white-space: nowrap;
+}
+
+.sys-anchor-badge {
+  font-size: 0.7rem;
+  font-family: var(--mono);
+  padding: 1px 6px;
+  border: 1px solid transparent;
+  border-radius: 2px;
+  white-space: nowrap;
+}
+
+.sys-anchor-pills {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  overflow-x: auto;
+  max-width: 100%;
+  scrollbar-width: none;
+}
+
+.sys-anchor-pills::-webkit-scrollbar {
+  display: none;
+}
+
+.sys-lens-btn,
+.sys-lens-jump {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 7px;
+  font-size: 0.68rem;
+  line-height: 1.4;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: transparent;
+  color: var(--ink-subtle);
+  border-radius: 2px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.15s ease;
+}
+
+.sys-lens-btn:hover,
+.sys-lens-jump:hover {
+  color: var(--ink);
+  border-color: rgba(255, 255, 255, 0.28);
+}
+
+.sys-lens-jump {
+  margin-left: 4px;
+  color: #7ab3f8;
+  border-color: rgba(122, 179, 248, 0.35);
+}
+
+.sys-anchor-scroll {
+  padding: 4px 8px 2px;
+}
+
+.sys-anchor-svg {
+  display: block;
+  width: 100%;
+  min-width: 720px;
+  height: auto;
+  max-height: 116px;
+}
+
+.sys-anchor-foot {
+  padding: 4px 10px 6px;
+  font-size: 0.74rem;
+  color: var(--ink-muted);
+  line-height: 1.48;
+  border-top: 1px dashed rgba(255, 255, 255, 0.06);
+}
+
+/* Slim collapsible formula ladder */
+.ladder-slim-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  flex-wrap: wrap;
+  padding: 7px 12px;
+  border: 1px solid var(--border);
+  border-left: 2.5px solid var(--ladder-tone, var(--accent));
+  background: rgba(255, 255, 255, 0.02);
+  border-radius: 2px;
+}
+
+.ladder-slim-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+  font-size: 0.78rem;
+}
+
+.ladder-slim-tex {
+  color: var(--ink);
+  font-size: 0.85rem;
+}
+
+.ladder-slim-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  font-size: 0.7rem;
+  font-family: var(--mono);
+  color: var(--ink-muted);
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.ladder-slim-toggle:hover {
+  color: var(--ink);
+  border-color: rgba(255, 255, 255, 0.25);
+}
+
 .amdahl-intro-card {
   padding: 10px 12px;
   background: #0e0e12;

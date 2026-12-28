@@ -4,30 +4,38 @@ import {
   calcWanLossRepair,
 } from '../../../data/ch12Benchmarks.js';
 import MathDeepDive from '../../MathDeepDive.jsx';
-import { FormulaBridge, FormulaStepCard } from '../../FormulaFlow.jsx';
+import { FormulaBridge, FormulaDetailFold, FormulaStepCard } from '../../FormulaFlow.jsx';
 import Ch12FormulaLadder from './Ch12FormulaLadder.jsx';
 
 export default function WanBbrFecQueqiaoStep() {
   const [lossPct, setLossPct] = useState(14);
   const w = calcWanLossRepair({ lossPct });
 
+  // Lab A SVG geometry: selective retransmit vs adaptive FEC (viewBox 0 0 740 144)
+  const fecL = 128;
+  const fecR = 708;
+  const fecW = fecR - fecL;
+  const maxWanS = 1.5;
+  const txWan = (t) => fecL + (Math.min(t, maxWanS) / maxWanS) * fecW;
+  const fecS = w.fecMs / 1000;
+  const extraRounds = lossPct === 14 ? 5 : 3;
+  const retxTailStart = 0.2 + extraRounds * 0.2;
+  const savedMs = Math.round((w.retxP99S - fecS) * 1000);
+
+  // Lab B SVG geometry: HTTP/2 HOL vs QUIC (viewBox 0 0 740 140)
+  const holL = 128;
+  const holR = 706;
+  const holW = holR - holL;
+  const txHol = (t) => holL + (t / 8) * holW;
+
   return (
     <div className="stage-stack">
       <Ch12FormulaLadder activeStage={3} />
 
-      <div className="amdahl-intro-grid">
-        <div className="amdahl-intro-card">
-          <strong style={{ color: '#d4735e' }}>① 14% 随机丢包为何打死 TCP？</strong>
-          传统 TCP 把丢包全当拥塞！代入 Mathis 公式速率暴跌到 <strong>0.155 Mbit/s</strong>，传 355 KB 语音要 <strong>18.3 秒</strong>——比真实可用带宽低了 <strong>1,850 倍！</strong>
-        </div>
-        <div className="amdahl-intro-card">
-          <strong style={{ color: '#52d1a0' }}>② BBR 测准带宽后还要加 FEC！</strong>
-          BBR 有效吞吐可达 <strong>286.4 Mbit/s</strong>，但高丢包下逐轮重传 p99 仍拖到 <strong>1.24 s</strong>；多发 <strong>63 个 FEC 修复包 (25.7%)</strong>，99.9% 一次修复 → <strong>241 ms！</strong>
-        </div>
-        <div className="amdahl-intro-card">
-          <strong style={{ color: '#eab354' }}>③ Queqiao 实测复盘教会了什么？</strong>
-          新建连接时直接路径 <code>1,185 ms</code> vs Queqiao <code>302 ms</code>（差 3.93×）；一旦<strong>保持连接并调优</strong>，两者变成 <strong>240.9 vs 236.5 ms</strong>——大头差距原来是实现开销！
-        </div>
+      <div className="step-lead" style={{ '--lead-tone': '#eab354' }}>
+        <p>
+          跨地域广域网遇到 <strong>14% 随机丢包</strong>时，传统 TCP 把它误判为拥塞，速率一路砍到 <strong>0.155 Mbit/s</strong>（比真实可用带宽低 <strong>1,850×</strong>）。换用 <code>BBR</code> 直接测带宽后再补发 <strong>63 个 FEC 修复包（25.7%）</strong>，就能把 p99 重传尾巴从 <code>1.24 s</code> 压回 <strong>241 ms</strong>；而 Queqiao 实测也提醒我们，先把连接保活调优，大头差距其实是实现开销。
+        </p>
       </div>
 
       {/* Lab A: Loss Rate Toggle — Mathis vs BBR Retransmit vs Adaptive FEC */}
@@ -83,6 +91,109 @@ export default function WanBbrFecQueqiaoStep() {
             <div className="ch4-bar-val mono"><span style={{ color: '#d4735e' }}>{`${w.mathisTxS.toFixed(1)}`}</span><span style={{ color: 'var(--ink-subtle)' }}>s</span></div>
           </div>
         </div>
+
+        <div className="svg-wrap wide-scroll" style={{ marginTop: 12 }}>
+          <svg viewBox="0 0 740 144" width="100%" role="img" aria-label="逐轮选择性重传与自适应 FEC 单程恢复时序对比">
+            <text x={fecL} y="15" fill="#a19f9a" fontSize="9.5" fontFamily="var(--mono)">
+              {`丢包 ${lossPct}% · RTT = 200 ms`}
+            </text>
+
+            {/* Gridlines aligned with RTT = 0.2 s */}
+            {[0, 0.2, 0.4, 0.6, 0.8, 1.0, 1.2, 1.4].map((t) => {
+              const xx = txWan(t);
+              return (
+                <g key={t}>
+                  <line x1={xx} y1="26" x2={xx} y2="118" stroke={t === 0 ? 'rgba(255,255,255,0.3)' : 'rgba(255,255,255,0.08)'} strokeDasharray={t > 0 ? '2 3' : undefined} />
+                  <text x={xx} y="133" textAnchor="middle" fill="#8c8a85" fontSize="9" fontFamily="var(--mono)">
+                    {`${t.toFixed(t === 0 ? 0 : 1)}s`}
+                  </text>
+                </g>
+              );
+            })}
+
+            {/* Top Lane: Selective Retransmit */}
+            <text x={fecL - 10} y="45" textAnchor="end" fill="#eab354" fontSize="10" fontWeight="600">选择性重传</text>
+            <text x={fecL - 10} y="58" textAnchor="end" fill="#8c8a85" fontSize="8.8" fontFamily="var(--mono)">
+              {`期望 ${(w.retxAvgS * 1000).toFixed(0)} ms`}
+            </text>
+
+            {/* First RTT round */}
+            <rect x={txWan(0)} y="33" width={txWan(0.2) - txWan(0) - 2} height="28" rx="4" fill="rgba(122,179,248,0.22)" stroke="#7ab3f8" strokeWidth="1" />
+            <text x={(txWan(0) + txWan(0.2)) / 2 - 1} y="50" textAnchor="middle" fill="#c7e0ff" fontSize="8.5" fontFamily="var(--mono)">首轮 200ms</text>
+
+            {/* Retransmit RTT rounds */}
+            {Array.from({ length: extraRounds }, (_, i) => {
+              const t0 = 0.2 + i * 0.2;
+              const isLate = i >= extraRounds - 2;
+              const x0 = txWan(t0);
+              const bw = txWan(t0 + 0.2) - x0 - 2;
+              return (
+                <g key={i}>
+                  <rect
+                    x={x0}
+                    y="33"
+                    width={bw}
+                    height="28"
+                    rx="4"
+                    fill={isLate ? 'rgba(212,115,94,0.26)' : 'rgba(234,179,84,0.22)'}
+                    stroke={isLate ? '#d4735e' : '#eab354'}
+                    strokeWidth="1"
+                  />
+                  <text x={x0 + bw / 2} y="50" textAnchor="middle" fill={isLate ? '#f2a494' : '#f4cf86'} fontSize="8.5" fontFamily="var(--mono)">
+                    {`重传#${i + 1}`}
+                  </text>
+                </g>
+              );
+            })}
+
+            {/* Final 40ms tail */}
+            <rect x={txWan(retxTailStart)} y="33" width={Math.max(4, txWan(w.retxP99S) - txWan(retxTailStart))} height="28" rx="3" fill="#d4735e" opacity="0.85" />
+            <text x={txWan(w.retxP99S) + 6} y="50" fill="#f08972" fontSize="9.5" fontWeight="600" fontFamily="var(--mono)">
+              {`p99 ${w.retxP99S.toFixed(2)} s`}
+            </text>
+
+            {/* Average marker */}
+            <line x1={txWan(w.retxAvgS)} y1="27" x2={txWan(w.retxAvgS)} y2="65" stroke="#eab354" strokeWidth="1.2" strokeDasharray="3 2" />
+            <text x={txWan(w.retxAvgS)} y="25" textAnchor="middle" fill="#eab354" fontSize="8" fontFamily="var(--mono)">均值</text>
+
+            {/* Bottom Lane: Adaptive FEC */}
+            <text x={fecL - 10} y="94" textAnchor="end" fill="#52d1a0" fontSize="10" fontWeight="600">自适应 FEC</text>
+            <text x={fecL - 10} y="107" textAnchor="end" fill="#8c8a85" fontSize="8.8" fontFamily="var(--mono)">
+              {`+${w.repairPkts} 包 (+${w.overheadPct}%)`}
+            </text>
+
+            <rect x={txWan(0)} y="82" width={txWan(0.2) - txWan(0)} height="28" rx="4" fill="rgba(82,209,160,0.24)" stroke="#52d1a0" strokeWidth="1.2" />
+            <rect x={txWan(0.2)} y="82" width={Math.max(6, txWan(fecS) - txWan(0.2))} height="28" rx="3" fill="#52d1a0" />
+            <text x={(txWan(0) + txWan(0.2)) / 2} y="99" textAnchor="middle" fill="#9ff0ce" fontSize="8.5" fontFamily="var(--mono)">
+              {`+FEC ${w.repairPkts}包`}
+            </text>
+
+            {/* Saved tail span */}
+            <rect
+              x={txWan(fecS) + 4}
+              y="88"
+              width={Math.max(12, txWan(w.retxP99S) - txWan(fecS) - 4)}
+              height="16"
+              rx="3"
+              fill="rgba(82,209,160,0.06)"
+              stroke="rgba(82,209,160,0.45)"
+              strokeDasharray="4 3"
+            />
+            <text
+              x={txWan(fecS) + 4 + Math.max(12, txWan(w.retxP99S) - txWan(fecS) - 4) / 2}
+              y="99"
+              textAnchor="middle"
+              fill="#52d1a0"
+              fontSize="8.8"
+              fontFamily="var(--mono)"
+            >
+              {`省 ${savedMs} ms 尾延迟`}
+            </text>
+            <text x={txWan(fecS) + 6} y="79" fill="#63d48c" fontSize="9.2" fontWeight="600" fontFamily="var(--mono)">
+              {`本地译码完成 ${w.fecMs} ms`}
+            </text>
+          </svg>
+        </div>
       </div>
 
       {/* Lab B: Queqiao Real Comparison & QUIC HOL */}
@@ -112,8 +223,72 @@ export default function WanBbrFecQueqiaoStep() {
             </tbody>
           </table>
         </div>
-        <div className="mono" style={{ fontSize: '0.72rem', color: 'var(--ink-subtle)', marginTop: 8 }}>
-          多流交付对照：音频第 3s 到齐、图片第 7s 到齐。HTTP/2（TCP 单字节流）整体有序 → 音频被迫等到第 7s（队头阻塞）；QUIC 逐流有序 → 音频第 3s 立即播放，白省 4 秒！
+        <div className="svg-wrap wide-scroll" style={{ marginTop: 10 }}>
+          <svg viewBox="0 0 740 140" width="100%" role="img" aria-label="HTTP/2 单流队头阻塞与 QUIC 多流独立交付对比">
+            <defs>
+              <pattern id="ch12-hol-hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+                <rect width="8" height="8" fill="rgba(212,115,94,0.16)" />
+                <line x1="0" y1="0" x2="0" y2="8" stroke="#d4735e" strokeWidth="2.4" strokeOpacity="0.65" />
+              </pattern>
+            </defs>
+
+            <text x={holL} y="16" fill="#a19f9a" fontSize="9.5" fontFamily="var(--mono)">
+              音频第 3 s 到齐 · 图片第 7 s 到齐 · X 轴 0 → 8 s
+            </text>
+
+            {/* Gridlines */}
+            {[0, 1, 2, 3, 4, 5, 6, 7, 8].map((t) => {
+              const xx = txHol(t);
+              const isKey = t === 3 || t === 7;
+              return (
+                <g key={t}>
+                  <line
+                    x1={xx}
+                    y1="26"
+                    x2={xx}
+                    y2="118"
+                    stroke={t === 3 ? 'rgba(82,209,160,0.42)' : t === 7 ? 'rgba(234,179,84,0.42)' : 'rgba(255,255,255,0.07)'}
+                    strokeDasharray={isKey ? '3 3' : undefined}
+                  />
+                  <text x={xx} y="132" textAnchor="middle" fill={isKey ? '#d8d5ce' : '#8c8a85'} fontSize="9" fontFamily="var(--mono)">
+                    {`${t}s`}
+                  </text>
+                </g>
+              );
+            })}
+
+            {/* Top Lane: HTTP/2 over TCP */}
+            <text x={holL - 10} y="45" textAnchor="end" fill="#d4735e" fontSize="10" fontWeight="600">HTTP/2 (TCP)</text>
+            <text x={holL - 10} y="58" textAnchor="end" fill="#8c8a85" fontSize="8.5" fontFamily="var(--mono)">单流整体有序</text>
+
+            <rect x={txHol(0)} y="33" width={txHol(7) - txHol(0)} height="13" rx="3" fill="rgba(234,179,84,0.28)" stroke="#eab354" strokeWidth="0.9" />
+            <text x={(txHol(0) + txHol(7)) / 2} y="42.5" textAnchor="middle" fill="#f5d491" fontSize="8.2" fontFamily="var(--mono)">图片流 (7s 到齐)</text>
+
+            <rect x={txHol(0)} y="49" width={txHol(3) - txHol(0)} height="14" rx="3" fill="rgba(122,179,248,0.28)" stroke="#7ab3f8" strokeWidth="0.9" />
+            <text x={(txHol(0) + txHol(3)) / 2} y="59" textAnchor="middle" fill="#c7e0ff" fontSize="8.2" fontFamily="var(--mono)">音频 3s 到齐</text>
+
+            <rect x={txHol(3)} y="49" width={txHol(7) - txHol(3)} height="14" rx="3" fill="url(#ch12-hol-hatch)" stroke="#d4735e" strokeWidth="1.1" />
+            <text x={(txHol(3) + txHol(7)) / 2} y="59" textAnchor="middle" fill="#ffd2c8" fontSize="8.5" fontWeight="600" fontFamily="var(--mono)">队头阻塞干等 4 s</text>
+
+            <circle cx={txHol(7)} cy="56" r="4" fill="#d4735e" stroke="#0b0b0c" strokeWidth="1.2" />
+            <text x={txHol(7) + 8} y="59" fill="#f08972" fontSize="8.8" fontFamily="var(--mono)">7s 才播</text>
+
+            {/* Bottom Lane: QUIC (HTTP/3) */}
+            <text x={holL - 10} y="95" textAnchor="end" fill="#52d1a0" fontSize="10" fontWeight="600">QUIC (HTTP/3)</text>
+            <text x={holL - 10} y="108" textAnchor="end" fill="#8c8a85" fontSize="8.5" fontFamily="var(--mono)">多流独立交付</text>
+
+            <rect x={txHol(0)} y="83" width={txHol(7) - txHol(0)} height="13" rx="3" fill="rgba(234,179,84,0.24)" stroke="#eab354" strokeWidth="0.9" />
+            <text x={(txHol(0) + txHol(7)) / 2} y="92.5" textAnchor="middle" fill="#f5d491" fontSize="8.2" fontFamily="var(--mono)">图片流独立传 (7s 交付)</text>
+
+            <rect x={txHol(0)} y="99" width={txHol(3) - txHol(0)} height="14" rx="3" fill="rgba(82,209,160,0.28)" stroke="#52d1a0" strokeWidth="1" />
+            <text x={(txHol(0) + txHol(3)) / 2} y="109" textAnchor="middle" fill="#b7f5db" fontSize="8.2" fontFamily="var(--mono)">音频 3s 到齐</text>
+
+            <circle cx={txHol(3)} cy="106" r="6" fill="#52d1a0" stroke="#0b0b0c" strokeWidth="1.2" />
+            <text x={txHol(3)} y="109.2" textAnchor="middle" fill="#0b0b0c" fontSize="8.5" fontWeight="700">✓</text>
+
+            <rect x={txHol(3) + 10} y="99" width={txHol(7) - txHol(3) - 10} height="14" rx="3" fill="rgba(82,209,160,0.08)" stroke="rgba(82,209,160,0.45)" strokeDasharray="4 3" />
+            <text x={(txHol(3) + 10 + txHol(7)) / 2} y="109" textAnchor="middle" fill="#63d48c" fontSize="8.5" fontWeight="600" fontFamily="var(--mono)">3s 立即播放 · 省 4.0 s</text>
+          </svg>
         </div>
       </div>
 
@@ -125,9 +300,18 @@ export default function WanBbrFecQueqiaoStep() {
             title="在途窗口限速"
             tone="#7ab3f8"
             shapeTex={String.raw`64\text{KB}/0.1\text{s}=5.1\text{ Mb/s}`}
-            tex={String.raw`B_{\mathrm{useful}} \le \min\left(B_{\mathrm{path}},\ \frac{W}{R}\right)`}
+            tex={String.raw`\begin{aligned}
+B_{\mathrm{useful}} &\le \min\left(B_{\mathrm{path}},\ \frac{W}{R}\right)
+\end{aligned}`}
             summary="即使物理网线有 20 Mbit/s，只要发送窗口只有 64 KB、RTT 100 ms，有效速率就被锁死在 5.1 Mbit/s！"
-          />
+          >
+            <FormulaDetailFold title="符号速查：W 和 R 分别是什么？" tag="符号拆解" tone="#7ab3f8" defaultOpen={false}>
+              <ul>
+                <li><code>W</code>（接收/拥塞窗口）：发送端在收到确认（ACK）之前，最多允许“悬在路上”未确认的字节数（本例 <code>64 KB = 512 Kbit</code>）。</li>
+                <li><code>R</code>（RTT，往返时延）：数据包从发出到收到确认的一个来回时间（本例 <code>0.1 s</code>）。一个来回最多发 <code>W</code>，所以窗口限速就是 <code>W / R</code>。</li>
+              </ul>
+            </FormulaDetailFold>
+          </FormulaStepCard>
           <FormulaBridge>
             如果路径还伴随随机丢包，传统 TCP 会直接按 Mathis 公式把窗口砍到地板。
           </FormulaBridge>
@@ -137,9 +321,20 @@ export default function WanBbrFecQueqiaoStep() {
             title="Mathis 丢包吞吐上界"
             tone="#d4735e"
             shapeTex={String.raw`\propto 1/\sqrt{p}`}
-            tex={String.raw`B_{\mathrm{TCP}} \le \frac{\mathrm{MSS}}{R} \cdot \frac{C}{\sqrt{p}}`}
+            tex={String.raw`\begin{aligned}
+B_{\mathrm{TCP}} &\le \frac{\mathrm{MSS}}{R} \cdot \frac{C}{\sqrt{p}}
+\end{aligned}`}
             summary="前提是“丢包 = 拥塞”。一旦出现无线误码或跨洋随机丢包，就必须换 BBR 直接测带宽并按丢包率动态配 FEC。"
-          />
+          >
+            <FormulaDetailFold title="符号速查：MSS、R、p、C 各代表什么？" tag="符号拆解" tone="#d4735e" defaultOpen={false}>
+              <ul>
+                <li><code>MSS</code>（Maximum Segment Size，最大报文段长度）：单个 TCP 包里能装的最大有效载荷字节数（以太网通常约 <code>1,460 B</code>）。</li>
+                <li><code>R</code>（RTT，往返时延）：跨洋本例为 <code>0.2 s</code>，分母越大吞吐越低。</li>
+                <li><code>p</code>（随机丢包率）：每个包丢失的概率（本例 <code>14% = 0.14</code> 或 <code>3.6% = 0.036</code>）；按平方根反比惩罚，丢包稍微升高速率就塌方。</li>
+                <li><code>C</code>（协议经验常数）：由确认机制（如是否延迟 ACK）与丢包分布决定的无量纲系数，标准推导常取约 <code>1.22</code>（<code>√(3/2)</code>）或 <code>0.87</code>。</li>
+              </ul>
+            </FormulaDetailFold>
+          </FormulaStepCard>
         </div>
       </MathDeepDive>
     </div>

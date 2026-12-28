@@ -34,18 +34,12 @@ export default function StatePrecisionScaleStep() {
     <div className="stage-stack">
       <Ch10FormulaLadder activeStage={1} />
 
-      <div className="amdahl-intro-grid">
-        <div className="amdahl-intro-card">
-          <strong style={{ color: '#d4735e' }}>① 为什么训练状态是推理的 8 倍？</strong>
-          Qwen3-8B 推理只需 <strong>16.4 GB</strong> 权重；混合精度 Adam 训练还要留 BF16 梯度 + FP32 主权重 + 两份矩状态，共 <strong>16 B/参 ≈ 131.1 GB（122.1 GiB）</strong>！
-        </div>
-        <div className="amdahl-intro-card">
-          <strong style={{ color: '#7ab3f8' }}>② FP8 能把 131 GB 压成 8 GB 吗？</strong>
-          <strong>不能！</strong>FP8（E4M3 分块缩放）只把送进矩阵核的操作数副本从 16.4 压到 <strong>8.2 GB</strong>，主权重、梯度和优化器状态仍需高精度保存。
-        </div>
-        <div className="amdahl-intro-card">
-          <strong style={{ color: '#eab354' }}>③ 为啥扩卡到 1536 张弱扩只快 1.64×？</strong>
-          每步 batch 撞上<strong>梯度噪声尺度 B_noise</strong>（2M token）后，放大 batch 不再省步数——弱扩卡死在 <strong>12.1 天</strong>，唯有固定总 batch 的强扩能压到 <strong>0.8 天</strong>！
+      <div className="step-lead" style={{ '--lead-tone': '#7ab3f8' }}>
+        <p>
+          推理只要把权重放进显存就能跑，训练却得额外养着梯度、FP32 主权重和 Adam 两份动量状态——<code>Qwen3-8B</code> 瞬间膨胀 <strong>8×</strong> 到 <strong>131.1 GB（122.1 GiB）</strong>，而 FP8 只压矩阵操作数副本（16.4→8.2 GB），救不了常驻账本。加卡也不是万能药：batch 撞上梯度噪声上限后，弱扩到 1536 卡也只快 <strong>1.64×</strong>（12.1 天）。
+        </p>
+        <div className="step-lead-meta">
+          <span>跨章口径对照：本章默认使用 <strong>BF16 梯度（16 B/参）</strong>；第 3 章内存估算用的是 <strong>FP32 梯度（18 B/参）</strong>，多出的 2 B/参就是梯度精度差异（详见实验 A 与第 2 步切换器）。<code>B_noise</code>（梯度噪声尺度）直觉上是“batch 大到多少后梯度里的随机噪声已经压得足够低，再继续放大 batch 几乎不再减少收敛所需步数”。</span>
         </div>
       </div>
 
@@ -177,11 +171,14 @@ export default function StatePrecisionScaleStep() {
             title="步数与样本数的经验双曲线"
             tone="#eab354"
             shapeTex={String.raw`S_{\min} = 19{,}434`}
-            tex={String.raw`\left(\frac{S}{S_{\min}} - 1\right)\left(\frac{E}{E_{\min}} - 1\right) = 1, \quad B_{\mathrm{crit}} = \frac{E_{\min}}{S_{\min}}`}
+            tex={String.raw`\begin{aligned}
+\left(\frac{S}{S_{\min}} - 1\right)\left(\frac{E}{E_{\min}} - 1\right) &= 1 \\
+B_{\mathrm{crit}} &= \frac{E_{\min}}{S_{\min}}
+\end{aligned}`}
             summary="batch 远小于临界值 B_noise 时，放大 batch 几乎能让步数减半；一旦超过 B_noise，步数再怎么拼命加卡也降不到 S_min 以下。"
             liveStrip={<span>{`当前 B_noise=${bNoiseM}M → S_min=${Math.round(cur.sMin)}, E_min=${cur.eMinB.toFixed(2)}B, 上限 ${cur.weakMaxSpeedup.toFixed(2)}×`}</span>}
           >
-            <FormulaDetailFold label="为什么弱扩展和强扩展差这么多？">
+            <FormulaDetailFold title="为什么弱扩展和强扩展差这么多？">
               <ul>
                 <li><strong>弱扩展</strong>：每卡工作量不变，靠放大全局 batch 减步数，卡数到 1536 也撞死在梯度噪声墙上（12.1 天）。</li>
                 <li><strong>强扩展</strong>：全局 batch 固定在 384 条序列，单卡工作随卡数线性砍小（0.8 天），直到固定通信/输入等待 <code>0.58 s</code> 占比飙升到 <code>26.6%</code>。</li>
@@ -199,9 +196,19 @@ export default function StatePrecisionScaleStep() {
             title="显存峰值由三项同屏最大值决定"
             tone="#7ab3f8"
             shapeTex={String.raw`16N = 131.1\text{ GB}`}
-            tex={String.raw`M_{\mathrm{peak},i} = \max_t \left[ M_{\mathrm{persist},i}(t) + M_{\mathrm{act},i}(t) + M_{\mathrm{temp},i}(t) \right]`}
+            tex={String.raw`\begin{aligned}
+M_{\mathrm{peak},i} = \max_t \bigl[&M_{\mathrm{persist},i}(t) + M_{\mathrm{act},i}(t) \\
+&+ M_{\mathrm{temp},i}(t)\bigr]
+\end{aligned}`}
             summary="常驻训练状态（16N）、前向留给反向的激活、收集参数的临时缓冲区，谁在同一时刻并存就要一起占空间！"
-          />
+          >
+            <FormulaDetailFold title="16 B/参 vs 18 B/参：各字节分别存了什么？" tag="字节拆账" tone="#7ab3f8" defaultOpen={false}>
+              <ul>
+                <li><strong>常驻 16 B/参（本章 BF16 梯度口径）</strong>：BF16 权重 <code>2 B</code> + BF16 梯度 <code>2 B</code> + FP32 主权重 <code>4 B</code> + Adam <code>m / v</code> 两份 FP32 动量 <code>8 B</code> = <code>16 B</code>。若改存 FP32 梯度（第 3 章口径），梯度变 <code>4 B</code>，合计 <code>18 B/参</code>。</li>
+                <li><strong>max<sub>t</sub>[·] 的陷阱</strong>：OOM 发生在“三项之和同时达到最高的那一瞬间”，而不是平均值——例如前向最深层还没释放激活时，临时收集本层权重就会顶破上限。</li>
+              </ul>
+            </FormulaDetailFold>
+          </FormulaStepCard>
         </div>
       </MathDeepDive>
     </div>

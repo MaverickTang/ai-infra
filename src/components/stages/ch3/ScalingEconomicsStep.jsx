@@ -32,24 +32,34 @@ export default function ScalingEconomicsStep({ onJumpChapter }) {
   const sy = (costM) => padT + H - (costM / maxY) * H;
   const qStarClamped = Math.min(maxQ, lc.qStarB);
   const yStar = lc.baseTrainA + (qStarClamped * lc.costA1M) / 1000;
+  const endAY = sy(lc.baseTrainA + (maxQ * lc.costA1M) / 1000);
+  const endBY = sy(lc.baseTrainA + extraTrainM + (maxQ * lc.costB1M) / 1000);
+  const aIsHigherOnScreen = endAY <= endBY;
+  const labelGap = Math.abs(endAY - endBY);
+  const clampLabelY = (y) => Math.max(padT + 12, Math.min(220 - padB - 6, y));
+  let labelAY = clampLabelY(aIsHigherOnScreen ? endAY - 8 : endAY + 14);
+  let labelBY = clampLabelY(aIsHigherOnScreen ? endBY + 14 : endBY - 8);
+  if (labelGap < 22) {
+    if (aIsHigherOnScreen) {
+      labelAY = clampLabelY(Math.min(labelAY, labelBY - 18));
+      labelBY = clampLabelY(Math.max(labelBY, labelAY + 18));
+    } else {
+      labelBY = clampLabelY(Math.min(labelBY, labelAY - 18));
+      labelAY = clampLabelY(Math.max(labelAY, labelBY + 18));
+    }
+  }
 
   return (
     <div className="stage-stack">
       <Ch3FormulaLadder activeStage={5} />
 
-      {/* Beginner 3-card intro */}
-      <div className="amdahl-intro-grid">
-        <div className="amdahl-intro-card">
-          <strong style={{ color: '#eab354' }}>① 经典 Chinchilla：D/N ≈ 20</strong>
-          如果只算“一次性训练最省算力”，每 1 个参数只用配 20 个训练 Token——按这个老规矩，8B 模型只需训 <strong>0.16T</strong> 就该停了。
-        </div>
-        <div className="amdahl-intro-card">
-          <strong style={{ color: '#52d1a0' }}>② 为什么 Qwen3-8B 猛训了 36T？</strong>
-          足足超出 <strong>225 倍</strong>（<code>D/N = 4500</code>）！因为真实商业算的是<strong>训练 + 推理全生命周期总账</strong>：小模型多烧一次训练费，能在几百亿次推理调用里成百倍省回来！
-        </div>
-        <div className="amdahl-intro-card">
-          <strong style={{ color: '#7ab3f8' }}>③ GPU 小时怎么换算天数？</strong>
-          “100 万 H100 小时”除以你手里并发的卡数（如 1,000 张），就是 1,000 小时 ≈ <strong>41.7 天</strong>（按峰值比，1 H100h ≈ 3.17 A100h）。
+      <div className="step-lead" style={{ '--lead-tone': '#52d1a0' }}>
+        <p>
+          按经典 <strong>Chinchilla 缩放律</strong>（只追求训练最省钱，每 1 个参数配 20 个 Token），8B 模型训 0.16T 就该收手；可 Qwen3-8B 硬是猛训了 <strong>36T（超标 225 倍）</strong>——因为真正算的是“一次性训练 + 几百亿次推理”的全生命周期总账。
+        </p>
+        <div className="step-lead-meta">
+          <span><code>Chinchilla（D/N ≈ 20）</code>= 假定模型只训不用时的理论最省比例</span>
+          <span><code>GPU Hours</code>= 并行卡数 × 日历运行小时（如 1000 卡跑 41.7 天 ≈ 1M 卡时）</span>
         </div>
       </div>
 
@@ -74,6 +84,18 @@ export default function ScalingEconomicsStep({ onJumpChapter }) {
 
         <div className="svg-wrap wide-scroll" style={{ marginTop: 12 }}>
           <svg viewBox="0 0 740 220" width="100%" role="img" aria-label="训推全生命周期成本盈亏平衡交叉图">
+            {[0, 0.25, 0.5, 0.75, 1].map((frac) => {
+              const valM = maxY * frac;
+              const y = sy(valM);
+              return (
+                <g key={frac}>
+                  <line x1={padL} y1={y} x2={740 - padR} y2={y} stroke="rgba(255,255,255,0.06)" />
+                  <text x={padL - 8} y={y + 3.5} textAnchor="end" fill="#8c8a85" fontSize="10" fontFamily="var(--mono)">
+                    {`$${valM.toFixed(0)}M`}
+                  </text>
+                </g>
+              );
+            })}
             {[0, 40, 80, 120, 160].map((q) => (
               <g key={q}>
                 <line x1={sx(q)} y1={padT} x2={sx(q)} y2={220 - padB} stroke="rgba(255,255,255,0.06)" />
@@ -84,14 +106,14 @@ export default function ScalingEconomicsStep({ onJumpChapter }) {
             <line x1={padL} y1={220 - padB} x2={740 - padR} y2={220 - padB} stroke="rgba(255,255,255,0.28)" />
 
             {/* Scheme A line */}
-            <line x1={sx(0)} y1={sy(lc.baseTrainA)} x2={sx(maxQ)} y2={sy(lc.baseTrainA + (maxQ * lc.costA1M) / 1000)} stroke="#d4735e" strokeWidth="2.2" />
-            <text x={sx(maxQ) - 4} y={sy(lc.baseTrainA + (maxQ * lc.costA1M) / 1000) - 7} textAnchor="end" fill="#d4735e" fontSize="10.5" fontFamily="var(--mono)">
+            <line x1={sx(0)} y1={sy(lc.baseTrainA)} x2={sx(maxQ)} y2={endAY} stroke="#d4735e" strokeWidth="2.2" />
+            <text x={sx(maxQ) - 4} y={labelAY} textAnchor="end" fill="#d4735e" fontSize="10.5" fontFamily="var(--mono)">
               方案 A（训练省，每次推理贵）
             </text>
 
             {/* Scheme B line */}
-            <line x1={sx(0)} y1={sy(lc.baseTrainA + extraTrainM)} x2={sx(maxQ)} y2={sy(lc.baseTrainA + extraTrainM + (maxQ * lc.costB1M) / 1000)} stroke="#52d1a0" strokeWidth="2.2" />
-            <text x={sx(maxQ) - 4} y={sy(lc.baseTrainA + extraTrainM + (maxQ * lc.costB1M) / 1000) + 22} textAnchor="end" fill="#52d1a0" fontSize="10.5" fontFamily="var(--mono)">
+            <line x1={sx(0)} y1={sy(lc.baseTrainA + extraTrainM)} x2={sx(maxQ)} y2={endBY} stroke="#52d1a0" strokeWidth="2.2" />
+            <text x={sx(maxQ) - 4} y={labelBY} textAnchor="end" fill="#52d1a0" fontSize="10.5" fontFamily="var(--mono)">
               方案 B（小而猛训，每次推理省）
             </text>
 
@@ -164,7 +186,14 @@ export default function ScalingEconomicsStep({ onJumpChapter }) {
             tex={String.raw`C_{\mathrm{life}} = C_0 + Q \times \bar{c}`}
             summary="训练费 C_0 只付一次；上线后每次调用付单价 c̄，调用 Q 次就乘 Q，两项相加才是公司真正掏的钱！"
             liveStrip={<span className="mono">{`方案 B：$${(lc.baseTrainA + extraTrainM).toFixed(1)}M + ${totalCallsB}B × ($${lc.costB1M}/M) = $${lc.totalBM.toFixed(2)}M`}</span>}
-          />
+          >
+            <FormulaDetailFold title="每个符号含义（固定成本 vs 可变成本）" tag="符号含义" tone="#52d1a0" defaultOpen={false}>
+              <div className="formula-subgrid">
+                <div className="formula-subcard"><div className="formula-subcard-title" style={{ color: '#eab354' }}>C₀（一次性训练费）</div>类似开店装修费：只花一次，上线后不会随调用次数再涨。</div>
+                <div className="formula-subcard"><div className="formula-subcard-title" style={{ color: '#52d1a0' }}>Q × c̄（累计推理费）</div>调用量 <code>Q</code> 乘单次成本 <code>c̄</code>：只要产品够火，这一项很快就会远远甩开训练费！</div>
+              </div>
+            </FormulaDetailFold>
+          </FormulaStepCard>
           <FormulaBridge from="对比两套方案总账" to="什么时候小模型多花的训练费能回本？">
             令方案 A 和方案 B 总成本相等，就能解出盈亏平衡调用量 Q*。
           </FormulaBridge>
@@ -178,7 +207,7 @@ export default function ScalingEconomicsStep({ onJumpChapter }) {
             summary="分子 ΔC_0 是小模型训练时多烧的那笔钱，分母 Δc 是每次推理省下的钱；一除就是“得被调用多少次才能把多烧的训练费赚回来”！"
             liveStrip={<span className="mono">{`$${extraTrainM.toFixed(1)}M ÷ ($${savePer1M}/1M) = ${lc.qStarB.toFixed(1)}B 次调用`}</span>}
           >
-            <FormulaDetailFold title="每个符号和 ÷ 含义" tag="符号含义" tone="#eab354" defaultOpen>
+            <FormulaDetailFold title="每个符号和 ÷ 含义" tag="符号含义" tone="#eab354" defaultOpen={false}>
               <div className="formula-subgrid">
                 <div className="formula-subcard"><div className="formula-subcard-title" style={{ color: '#d4735e' }}>ΔC_0（多花的一次性训练费）</div>比如小模型为了追平大模型能力多喂了几十万亿 Token。</div>
                 <div className="formula-subcard"><div className="formula-subcard-title" style={{ color: '#52d1a0' }}>Δc（单次调用省下的推理费）</div>小模型每次少搬很多权重，日积月累单价更低。</div>
@@ -225,7 +254,7 @@ export default function ScalingEconomicsStep({ onJumpChapter }) {
           恭喜！到这里你已经走完<strong>第一幕（第 1～3 章 · 模型与负载）</strong>，手里握着一套完整的需求算账透视眼。下一幕我们钻进<strong>芯片硬件与集群</strong>，看看工程师怎么从物理层扛住这些恐怖的搬运与算力需求！
         </p>
         <button type="button" className="ctrl-btn primary" onClick={() => onJumpChapter?.('ch4')}>
-          进入第二幕：第 4 章 · 加速器架构（规划中） <ArrowRight size={14} />
+          进入第二幕：第 4 章 · 加速器架构 <ArrowRight size={14} />
         </button>
       </MathDeepDive>
     </div>

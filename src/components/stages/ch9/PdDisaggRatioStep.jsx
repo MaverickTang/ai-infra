@@ -66,19 +66,10 @@ export default function PdDisaggRatioStep() {
     <div className="stage-stack">
       <Ch9FormulaLadder activeStage={1} />
 
-      <div className="amdahl-intro-grid">
-        <div className="amdahl-intro-card">
-          <strong style={{ color: '#7ab3f8' }}>① 为什么引入 PD 分离？</strong>
-          读长文（Prefill）吃算力，逐字吐（Decode）吃显存带宽。<strong>A100 算力强 2.1×</strong>，<strong>H20 带宽大 2.0×</strong>——混在一起跑，每张卡都在用自己的短板拖后腿！
-        </div>
-        <div className="amdahl-intro-card">
-          <strong style={{ color: '#52d1a0' }}>② 拆开后有什么用？</strong>
-          同一组 8 张卡（4×A100 + 4×H20）：混布只有 <strong>3.02 req/s</strong>（扛不住 3.5 的到达率）；正确拆给 A100 做 P、H20 做 D，直接涨到 <strong>4.55 req/s（1.51×）</strong>！
-        </div>
-        <div className="amdahl-intro-card">
-          <strong style={{ color: '#eab354' }}>③ 它怎么工作？</strong>
-          P 池算完 8K 输入后把整份 KV 快照打包发给 D 池（GQA 占 <code>1.125 GiB → 48.3 ms</code>，紧凑 MLA 压缩到 <code>549 MiB → 23.0 ms</code>），两边从此互不打架。
-        </div>
+      <div className="step-lead" style={{ '--lead-tone': '#7ab3f8' }}>
+        <p>
+          读长文（Prefill）吃算力，逐字吐（Decode）吃显存带宽；混跑在 <strong>4×A100 + 4×H20</strong> 上时，两类卡都在用短板拖后腿，吞吐卡死在 <strong>3.02 req/s</strong>。拆成 P 池（A100）和 D 池（H20）再经链路交接 KV 快照后，同一批卡能拉到 <strong>4.55 req/s（1.51×）</strong>——拖动下方滑块亲自看三段木桶怎么挪瓶颈。
+        </p>
       </div>
 
       {/* Interactive 8-card allocator */}
@@ -270,9 +261,9 @@ export default function PdDisaggRatioStep() {
               <span>{`当前代入：min(μ_P=${pd.muP.toFixed(2)}, μ_D=${pd.muD.toFixed(2)}, B/V=${pd.muLink.toFixed(2)}) = ${pd.muSystem.toFixed(2)} req/s`}</span>
             }
           >
-            <FormulaDetailFold label="符号与运算意义逐项拆解">
+            <FormulaDetailFold title="符号与运算意义逐项拆解">
               <ul>
-                <li><code>n_{'{A,P}'} / t_{'{P,A}'}</code>：A100 在 Prefill 池有几张，除以单张 A100 跑完一次 Prefill 的秒数（基准 8K 为 <code>0.856 s</code>），得到这组 A100 每秒能完成几个 Prefill。</li>
+                <li><code>n<sub>A,P</sub> / t<sub>P,A</sub></code>：A100 在 Prefill 池有几张，除以单张 A100 跑完一次 Prefill 的秒数（基准 8K 为 <code>0.856 s</code>），得到这组 A100 每秒能完成几个 Prefill。</li>
                 <li><code>+</code>（两类卡能力相加）：池内不同卡并行接单，每秒吞吐直接相加。</li>
                 <li><code>B_net / V_KV</code>：网线有效字节率除以单请求 KV 快照字节数（GQA 为 <code>1.208 GB</code>），得出“网线每秒最多运几单”。</li>
                 <li><code>min(...)</code>：串联流水线没有哪一段能跳过，最慢的那一段卡死全系统上限。</li>
@@ -290,12 +281,21 @@ export default function PdDisaggRatioStep() {
             title="一次 KV 快照交接时间"
             tone="#eab354"
             shapeTex={String.raw`\text{ms}`}
-            tex={String.raw`T_{\mathrm{handoff}} = \alpha + \frac{V_{\mathrm{KV}}}{B_{\mathrm{net}}}`}
+            tex={String.raw`\begin{aligned}
+T_{\mathrm{handoff}} &= \alpha + \frac{V_{\mathrm{KV}}}{B_{\mathrm{net}}}
+\end{aligned}`}
             summary="固定启动开销 α（约 5 μs）加上“总字节数 ÷ 有效网速”。GQA 1.125 GiB 走 25 GB/s 要 48.32 ms，MLA 549 MiB 只要 23.03 ms。"
             liveStrip={
               <span>{`当前代入：0.005 ms + ${pd.kvGiB.toFixed(3)} GiB ÷ ${linkGBs} GB/s = ${pd.tHandoffMs.toFixed(2)} ms`}</span>
             }
-          />
+          >
+            <FormulaDetailFold title="为什么换成 MLA 后链路门槛直接减半？" tag="交接拆解" tone="#eab354" defaultOpen={false}>
+              <ul>
+                <li><strong>α</strong>：网络发包与建连的固定延迟（约 <code>5 μs</code>），在传输上百 MiB 时几乎可忽略，但在 10 GbE 或小 batch 下会被放大。</li>
+                <li><strong>V<sub>KV</sub> / B<sub>net</sub></strong>：GQA 每份 8K KV 快照约 <code>1.125 GiB</code>（走 200 GbE 需 <code>48.3 ms</code>），MLA 压成低秩潜变量仅 <code>549 MiB</code>（<code>23.0 ms</code>），让链路每秒能交接的请求数直接翻倍。</li>
+              </ul>
+            </FormulaDetailFold>
+          </FormulaStepCard>
         </div>
       </MathDeepDive>
     </div>

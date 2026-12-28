@@ -8,7 +8,7 @@ import {
   calcRetryTree,
 } from '../../../data/ch11Benchmarks.js';
 import MathDeepDive from '../../MathDeepDive.jsx';
-import { FormulaStepCard } from '../../FormulaFlow.jsx';
+import { FormulaDetailFold, FormulaStepCard } from '../../FormulaFlow.jsx';
 import Ch11FormulaLadder from './Ch11FormulaLadder.jsx';
 
 export default function RecoveryAndPlatformFinaleStep({ onJumpChapter }) {
@@ -17,24 +17,18 @@ export default function RecoveryAndPlatformFinaleStep({ onJumpChapter }) {
 
   const retry = calcRetryTree({ deadlineS });
   const rvk = calcRebuildVsKeep({ gapS });
+  const onTimeCount = RETRY_BRANCHES.filter((b) => b.pass && b.timeS <= deadlineS).length;
+  const fixGroupOk = RETRY_BRANCHES.slice(1, 4).some((b) => b.pass && b.timeS <= deadlineS);
+  const escGroupOk = RETRY_BRANCHES.slice(4, 6).some((b) => b.pass && b.timeS <= deadlineS);
 
   return (
     <div className="stage-stack">
       <Ch11FormulaLadder activeStage={5} />
 
-      <div className="amdahl-intro-grid">
-        <div className="amdahl-intro-card">
-          <strong style={{ color: '#b497f8' }}>① 单次便宜 ≠ 任务便宜！</strong>
-          例 11-8 有限重试树把总成功率拉到 <strong>99.74%</strong>，但先修复再升级要 <code>22 s</code> 超时（4.7% 白花钱）——20s 期限下每按时成功项成本升至 <strong>0.0153 美元</strong>！
-        </div>
-        <div className="amdahl-intro-card">
-          <strong style={{ color: '#eab354' }}>② 等模型快到多少秒就别重建了？</strong>
-          重建 vs 驻留的盈亏临界间隔是 <strong>G* = 2.16 s</strong>：等 6s 时重建省内存；一旦模型提速到 <strong>≤ 2s</strong>，保留环境反而更省！
-        </div>
-        <div className="amdahl-intro-card">
-          <strong style={{ color: '#63d48c' }}>③ 例 11-9 终局拍板！</strong>
-          工具只占 10% 时间（加速 2× 总提速仅 <code>1.05×</code>），模型占 90%（<code>1.82×</code>）。唯一既满足 24s 又装进 358 GiB 的只有：<strong>快速服务 + 每轮重建（12 副本 · 21s · 180 GiB · 8.61 美元/千项）✓</strong>！
-        </div>
+      <div className="step-lead" style={{ '--lead-tone': '#d4735e' }}>
+        <p>
+          有限重试树虽能把总成功率拉到 <strong>99.74%</strong>，但超时的失败分支照样烧钱，让 20s 期限下的“每按时成功成本”升至 <strong>0.0153 美元</strong>；模型间隔短于 <strong>G* = 2.16 s</strong> 时则不必折腾每轮重建。在例 11-9 代码修复平台里，工具只占 10% 时间，唯一既达标 24s 又装进 358 GiB 的方案是<strong>快速服务 + 每轮重建（21s · 180 GiB）</strong>。
+        </p>
       </div>
 
       {/* Lab A: Ex 11-8 Retry Tree Evaluator */}
@@ -61,6 +55,163 @@ export default function RecoveryAndPlatformFinaleStep({ onJumpChapter }) {
             <div className="vlm-kpi-val" style={{ color: '#eab354' }}>{`${retry.costPerOnTimeUsd.toFixed(4)}`}</div>
           </div>
         </div>
+        <div className="svg-wrap wide-scroll" style={{ marginBottom: 12 }}>
+          <svg viewBox="0 0 740 206" width="100%" role="img" aria-label="例 11-8 有限重试分支树">
+            {/* Column headers */}
+            <g fontSize="8.8" fontFamily="var(--mono)" fill="#8c8a85">
+              <text x="12" y="14">根节点</text>
+              <text x="236" y="14">分支路径</text>
+              <text x="428" y="14" textAnchor="end">概率</text>
+              <text x="478" y="14" textAnchor="end">成本</text>
+              <text x="514" y="14" textAnchor="end">耗时</text>
+              <text x="570" y="14" textAnchor="end">{`${deadlineS}s 判定`}</text>
+              <text x="661" y="14" textAnchor="middle">汇总结果</text>
+            </g>
+
+            {/* Tree connectors: Root (144, 105) -> direct / Fix hub / Escalate hub */}
+            <path
+              d="M144,105 C180,105 186,34 228,34"
+              fill="none"
+              stroke={RETRY_BRANCHES[0].pass && RETRY_BRANCHES[0].timeS <= deadlineS ? '#63d48c' : '#d4735e'}
+              strokeWidth="1.6"
+            />
+            <path
+              d="M144,105 C164,105 164,94 180,94"
+              fill="none"
+              stroke={fixGroupOk ? '#63d48c' : '#6c6a66'}
+              strokeWidth="1.4"
+            />
+            <path
+              d="M144,105 C164,105 164,169 180,169"
+              fill="none"
+              stroke={escGroupOk ? '#63d48c' : '#6c6a66'}
+              strokeWidth="1.4"
+            />
+
+            {/* Intermediate hub nodes */}
+            <circle cx="180" cy="94" r="3" fill={fixGroupOk ? '#63d48c' : '#6c6a66'} />
+            <text x="176" y="84" textAnchor="middle" fill="#a19f9a" fontSize="8" fontFamily="var(--mono)">修复</text>
+            <circle cx="180" cy="169" r="3" fill={escGroupOk ? '#63d48c' : '#6c6a66'} />
+            <text x="176" y="182" textAnchor="middle" fill="#a19f9a" fontSize="8" fontFamily="var(--mono)">升级</text>
+
+            {/* Root node */}
+            <rect x="12" y="82" width="132" height="46" rx="5" fill="#17171a" stroke="#7ab3f8" strokeWidth="1.4" />
+            <text x="78" y="102" textAnchor="middle" fill="#f2efe9" fontSize="10.2" fontFamily="var(--mono)" fontWeight="600">
+              首次尝试
+            </text>
+            <text x="78" y="118" textAnchor="middle" fill="#7ab3f8" fontSize="8.9" fontFamily="var(--mono)">
+              10s · $0.010
+            </text>
+
+            {/* 6 Leaf branches from RETRY_BRANCHES */}
+            {RETRY_BRANCHES.map((b, idx) => {
+              const ly = 22 + idx * 30;
+              const cy = ly + 12;
+              const ok = b.pass && b.timeS <= deadlineS;
+              const isTimeout = b.pass && b.timeS > deadlineS;
+              const stroke = ok ? '#63d48c' : isTimeout ? '#d4735e' : '#6c6a66';
+              const fill = ok ? 'rgba(99,212,140,0.14)' : isTimeout ? 'rgba(212,115,94,0.15)' : 'rgba(140,138,133,0.10)';
+              const statusText = ok ? '按时 ✓' : isTimeout ? '超时 ✗' : '失败 ✗';
+              const hubPath = idx >= 1 && idx <= 3
+                ? `M180,94 C202,94 204,${cy} 228,${cy}`
+                : idx >= 4
+                  ? `M180,169 C202,169 204,${cy} 228,${cy}`
+                  : null;
+              return (
+                <g key={b.id}>
+                  {hubPath && (
+                    <path d={hubPath} fill="none" stroke={stroke} strokeWidth="1.4" strokeDasharray={ok ? undefined : '3 2'} />
+                  )}
+                  <rect x="228" y={ly} width="352" height="24" rx="3.5" fill={fill} stroke={stroke} strokeWidth="1.1" />
+                  <text x="236" y={cy + 3.5} fill={ok ? '#f2efe9' : '#c9c6c0'} fontSize="9.2" fontFamily="var(--mono)">
+                    {b.path}
+                  </text>
+                  <text x="428" y={cy + 3.5} textAnchor="end" fill="#a19f9a" fontSize="8.8" fontFamily="var(--mono)">
+                    {`${(b.prob * 100).toFixed(2)}%`}
+                  </text>
+                  <text x="478" y={cy + 3.5} textAnchor="end" fill="#a19f9a" fontSize="8.8" fontFamily="var(--mono)">
+                    {`$${b.cost.toFixed(3)}`}
+                  </text>
+                  <text x="514" y={cy + 3.5} textAnchor="end" fill={isTimeout ? '#d4735e' : '#f2efe9'} fontSize="8.8" fontFamily="var(--mono)">
+                    {`${b.timeS}s`}
+                  </text>
+                  <text x="570" y={cy + 3.5} textAnchor="end" fill={stroke} fontSize="8.8" fontFamily="var(--mono)" fontWeight="600">
+                    {statusText}
+                  </text>
+                  <line
+                    x1="580"
+                    y1={cy}
+                    x2="594"
+                    y2={cy}
+                    stroke={ok ? '#63d48c' : '#3a3a40'}
+                    strokeWidth={ok ? '1.6' : '1'}
+                    strokeDasharray={ok ? undefined : '2 2'}
+                  />
+                </g>
+              );
+            })}
+
+            {/* Right vertical summary card */}
+            <rect
+              x="594"
+              y="22"
+              width="134"
+              height="174"
+              rx="5"
+              fill="#141417"
+              stroke={retry.onTimePct >= 95 ? '#63d48c' : '#d4735e'}
+              strokeWidth="1.4"
+            />
+            <text x="661" y="42" textAnchor="middle" fill="#a19f9a" fontSize="8.8" fontFamily="var(--mono)">
+              {`评价期限 ≤ ${deadlineS} s`}
+            </text>
+            <text x="661" y="61" textAnchor="middle" fill="#f2efe9" fontSize="10" fontFamily="var(--mono)" fontWeight="600">
+              按时通过率
+            </text>
+            <text
+              x="661"
+              y="88"
+              textAnchor="middle"
+              fill={retry.onTimePct >= 95 ? '#63d48c' : '#d4735e'}
+              fontSize="20"
+              fontFamily="var(--mono)"
+              fontWeight="700"
+            >
+              {`${retry.onTimePct.toFixed(2)}%`}
+            </text>
+            <line x1="612" y1="102" x2="710" y2="102" stroke="rgba(255,255,255,0.1)" />
+            <text x="661" y="120" textAnchor="middle" fill="#a19f9a" fontSize="8.5" fontFamily="var(--mono)">
+              {`总通过 ${retry.passPct.toFixed(2)}%`}
+            </text>
+            <text x="661" y="138" textAnchor="middle" fill="#7ab3f8" fontSize="8.6" fontFamily="var(--mono)">
+              {`期望 $${retry.expCostUsd.toFixed(4)}`}
+            </text>
+            <text x="661" y="156" textAnchor="middle" fill="#eab354" fontSize="8.6" fontFamily="var(--mono)">
+              {`按时 $${retry.costPerOnTimeUsd.toFixed(4)}`}
+            </text>
+            <rect
+              x="612"
+              y="167"
+              width="98"
+              height="18"
+              rx="3"
+              fill={retry.onTimePct >= 95 ? 'rgba(99,212,140,0.14)' : 'rgba(212,115,94,0.14)'}
+              stroke={retry.onTimePct >= 95 ? '#63d48c' : '#d4735e'}
+              strokeWidth="0.9"
+            />
+            <text
+              x="661"
+              y="179"
+              textAnchor="middle"
+              fill={retry.onTimePct >= 95 ? '#63d48c' : '#d4735e'}
+              fontSize="8.5"
+              fontFamily="var(--mono)"
+            >
+              {`${onTimeCount} / 6 分支按时`}
+            </text>
+          </svg>
+        </div>
+
         <div className="svg-wrap wide-scroll">
           <table className="vlm-compare-table compact-ledger">
             <thead>
@@ -100,11 +251,21 @@ export default function RecoveryAndPlatformFinaleStep({ onJumpChapter }) {
         <div className="vlm-kpi-grid">
           <div className="vlm-kpi">
             <div className="vlm-kpi-label">保持驻留成本</div>
-            <div className="vlm-kpi-val" style={{ color: rvk.keepUsd <= rvk.rebuildUsd ? '#63d48c' : '#d4735e' }}>{`${(rvk.keepUsd * 1e5).toFixed(2)}e-5`}</div>
+            <div className="vlm-kpi-val" style={{ color: rvk.keepUsd <= rvk.rebuildUsd ? '#63d48c' : '#d4735e' }}>
+              {`$${(rvk.keepUsd * 1e4).toFixed(2)} / 万次`}
+            </div>
+            <div className="mono" style={{ fontSize: '0.68rem', color: 'var(--ink-subtle)', marginTop: 2 }}>
+              {`(${(rvk.keepUsd * 1e5).toFixed(2)}e-5 USD/次)`}
+            </div>
           </div>
           <div className="vlm-kpi">
             <div className="vlm-kpi-label">销毁后重建成本</div>
-            <div className="vlm-kpi-val" style={{ color: rvk.rebuildUsd < rvk.keepUsd ? '#63d48c' : '#a19f9a' }}>{`${(rvk.rebuildUsd * 1e5).toFixed(2)}e-5`}</div>
+            <div className="vlm-kpi-val" style={{ color: rvk.rebuildUsd < rvk.keepUsd ? '#63d48c' : '#a19f9a' }}>
+              {`$${(rvk.rebuildUsd * 1e4).toFixed(2)} / 万次`}
+            </div>
+            <div className="mono" style={{ fontSize: '0.68rem', color: 'var(--ink-subtle)', marginTop: 2 }}>
+              {`(${(rvk.rebuildUsd * 1e5).toFixed(2)}e-5 USD/次)`}
+            </div>
           </div>
           <div className="vlm-kpi">
             <div className="vlm-kpi-label">临界间隔 G*</div>
@@ -121,9 +282,19 @@ export default function RecoveryAndPlatformFinaleStep({ onJumpChapter }) {
             title="有效任务单价与 Amdahl 加速"
             tone="#d4735e"
             shapeTex={String.raw`\text{USD / task}`}
-            tex={String.raw`\overline C_{q,d} = \frac{C_{\mathrm{all}}}{N_{q,d}}, \qquad S = \frac{1}{(1-f) + f/s}`}
+            tex={String.raw`\begin{aligned}
+\overline C_{q,d} &= \frac{C_{\mathrm{all}}}{N_{q,d}} \\
+S &= \frac{1}{(1-f) + f/s}
+\end{aligned}`}
             summary="重试失败与超时的尝试照样花钱，全部计入分子 C_all；工具占比仅 10% 时把工具加速 2× 总提速只有 1.05×，必须改 90% 的模型调用（1.82×）！"
-          />
+          >
+            <FormulaDetailFold title="为什么必须用“按时成功数”做分母？" tag="指标纠偏" tone="#d4735e" defaultOpen={false}>
+              <ul>
+                <li><code>C_all</code> 统计所有分支（包括首次失败、修复超时）的总账单。</li>
+                <li><code>N<sub>q,d</sub></code> 只数既通过质量检查 <code>q</code> 又在期限 <code>d</code> 内交卷的任务；一旦某条分支因超时作废，它的花销就会抬高每单真实成本。</li>
+              </ul>
+            </FormulaDetailFold>
+          </FormulaStepCard>
         </div>
       </MathDeepDive>
 

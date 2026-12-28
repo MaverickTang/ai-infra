@@ -26,19 +26,13 @@ export default function MoeRoutingStep() {
     <div className="stage-stack">
       <Ch2FormulaLadder activeStage={4} />
 
-      {/* Beginner 3-card intro */}
-      <div className="amdahl-intro-grid">
-        <div className="amdahl-intro-card">
-          <strong style={{ color: '#eab354' }}>① 为什么要引入 MoE？</strong>
-          稠密模型里“脑容量越大 = 每次算得越慢”，两者死死绑在一起。<strong>混合专家（MoE）</strong>把巨大的 FFN 拆成 256 个小专家，每个词只挑最对口的 8 个干活！
-        </div>
-        <div className="amdahl-intro-card">
-          <strong style={{ color: '#7ab3f8' }}>② 它把哪两件事解耦了？</strong>
-          <strong>显存容量看“全部 256 个专家”</strong>（都要待命）；<strong>单步计算量只看“激活的 8 个”</strong>——这就是 Qwen3.6-35B-A3B 名字里总参 35B、激活仅 3B 的由来。
-        </div>
-        <div className="amdahl-intro-card">
-          <strong style={{ color: '#d4735e' }}>③ 反直觉陷阱在哪？</strong>
-          64 个用户同时来聊天，大家的话题各不相同——路由器可能把 256 个专家<strong>全部摸一遍</strong>！结果计算量没变，但显存读取量暴涨 <strong>32 倍</strong>！
+      <div className="step-lead" style={{ '--lead-tone': '#eab354' }}>
+        <p>
+          稠密模型里“脑容量越大 = 每步算得越慢”，<strong>MoE</strong> 把大 FFN 拆成 256 个小专家、每个词只挑 8 个干活，把显存容量与单步算力彻底解耦。可 64 个用户同时发问时，路由器容易把 256 个专家摸个遍——<strong>算术一分没多，显存搬运却暴涨 32 倍</strong>。
+        </p>
+        <div className="step-lead-meta">
+          <span><code>MoE（混合专家）</code>= 稀疏激活 FFN，如 35B 总参每词只算 3B</span>
+          <span><code>U（路由并集）</code>= 一整批用户合起来摸到的不同专家数</span>
         </div>
       </div>
 
@@ -121,22 +115,28 @@ export default function MoeRoutingStep() {
         </div>
       </div>
 
-      {/* Compact Shape / Granularity / MTP Strip */}
-      <div className="vlm-note-grid">
-        <div className="vlm-note-card">
-          <div className="vlm-note-card-title">形状变体 · 等参数 ≠ 等速度</div>
-          <p style={{ margin: 0 }}>
-            把宽度 <code>d</code> 减半、层数 <code>L</code> 加到 4 倍，参数量 <code>L·d²</code> 不变，但串行依赖链拉长 4 倍、矩阵变碎更难跑满！
-            同理，粗专家（64 选 4）比细专家（256 选 16）矩阵更厚，更容易吃满算力。
-          </p>
+      {/* Collapsed off-track extension: Shape variants & Ch8 MTP preview */}
+      <MathDeepDive
+        defaultOpen={false}
+        badge="拓展对照 · 可跳过"
+        title="等参数形状变体与后续章剧透（MTP / 推测解码盈亏线）"
+      >
+        <div className="vlm-note-grid">
+          <div className="vlm-note-card">
+            <div className="vlm-note-card-title">形状变体 · 等参数 ≠ 等速度</div>
+            <p style={{ margin: 0 }}>
+              把宽度 <code>d</code> 减半、层数 <code>L</code> 加到 4 倍，参数量 <code>L·d²</code> 不变，但串行依赖链拉长 4 倍、矩阵变碎更难跑满！
+              同理，粗专家（64 选 4）比细专家（256 选 16）矩阵更厚，更容易吃满算力。
+            </p>
+          </div>
+          <div className="vlm-note-card">
+            <div className="vlm-note-card-title">后续第 8 章剧透 · MTP 与推测解码盈亏线</div>
+            <p style={{ margin: 0 }}>
+              轻量头先猜 <code>k</code> 词（耗时 <code>T_s</code>），主模型 1 次并行验完（耗时 <code>T_v</code>）。只有平均通过词数 <strong><code>ḡ &gt; (T_s + T_v) ÷ T_d</code></strong> 才赚！比如 <code>T_d=20ms, T_s+T_v=30ms</code>：通过 2 词赚 25%，只过 1 词反而倒亏 10 ms。
+            </p>
+          </div>
         </div>
-        <div className="vlm-note-card">
-          <div className="vlm-note-card-title">末端辅助 · MTP 与推测解码盈亏线</div>
-          <p style={{ margin: 0 }}>
-            轻量头先猜 <code>k</code> 词（耗时 <code>T_s</code>），主模型 1 次并行验完（耗时 <code>T_v</code>）。只有平均通过词数 <strong><code>ḡ &gt; (T_s + T_v) ÷ T_d</code></strong> 才赚！比如 <code>T_d=20ms, T_s+T_v=30ms</code>：通过 2 词赚 25%，只过 1 词反而倒亏 10 ms。
-          </p>
-        </div>
-      </div>
+      </MathDeepDive>
 
       {/* Collapsible FormulaFlow */}
       <MathDeepDive
@@ -151,10 +151,19 @@ export default function MoeRoutingStep() {
             title="单层路由专家的总计算量（与分散度 U 无关）"
             tone="#52d1a0"
             shapeTex={String.raw`\sum t_e = m \cdot k_{\mathrm{top}}`}
-            tex={String.raw`F_{\mathrm{routed}} = 2 \times N_e \times m \times k_{\mathrm{top}}`}
+            tex={String.raw`\begin{aligned}
+F_{\mathrm{routed}} &= 2 \times N_e \times m \times k_{\mathrm{top}}
+\end{aligned}`}
             summary="不管 512 次分派是挤在 8 个专家里还是撒进 256 个专家里，所有专家收到的 Token 行数加起来永远等于 m × k_top，所以总计算量一模一样！"
             liveStrip={<span className="mono">{`2 × 3,145,728 × 64 × 8 = 3.221 GFLOPs / 层`}</span>}
-          />
+          >
+            <FormulaDetailFold title="为什么 ∑t_e 恒等于 m × k_top？" tag="守恒直觉" tone="#52d1a0" defaultOpen={false}>
+              <div className="formula-subgrid">
+                <div className="formula-subcard"><div className="formula-subcard-title" style={{ color: '#7ab3f8' }}>m × k_top（总分派票数）</div>64 个 Token × 每词投给 8 个专家 = 固定发出 <code>512</code> 张工作票。</div>
+                <div className="formula-subcard"><div className="formula-subcard-title" style={{ color: '#52d1a0' }}>2 × N_e（每票算术量）</div>每张票都要在 1 个 <code>N_e = 3.15M</code> 的专家里做 <code>2N_e</code> 次乘加，算力只跟票数走，不管票撒得多散。</div>
+              </div>
+            </FormulaDetailFold>
+          </FormulaStepCard>
 
           <FormulaBridge from="算术总量不变" to="显存搬运总量却看“碰了多少个不同专家 U”">
             只要某个专家被哪怕 1 个 Token 选中，它一整份 6 MiB 的权重就必须从显存搬进芯片！
@@ -170,7 +179,7 @@ export default function MoeRoutingStep() {
             summary="每个专家权重体积是 b_W × N_e（6 MiB），乘上这批 Token 一共摸到了多少个“不重复专家 U”！U 最小是 8，最大是 256——恰好相差 32 倍。"
             liveStrip={<span className="mono">{`当前 U=${res.clampedU} → 2 B × 3,145,728 × ${res.clampedU} = ${res.rLayerMiB} MiB / 层`}</span>}
           >
-            <FormulaDetailFold title="每个符号含义（一眼分清 N_e、k_top、E 和 U）" tag="符号含义" tone="#eab354" defaultOpen>
+            <FormulaDetailFold title="每个符号含义（一眼分清 N_e、k_top、E 和 U）" tag="符号含义" tone="#eab354" defaultOpen={false}>
               <div className="formula-subgrid">
                 <div className="formula-subcard"><div className="formula-subcard-title" style={{ color: '#eab354' }}>N_e（单个专家参数数）</div>SwiGLU 三矩阵 <code>3 × d × f = 3,145,728</code>（BF16 下 <code>6 MiB</code>）。</div>
                 <div className="formula-subcard"><div className="formula-subcard-title" style={{ color: '#52d1a0' }}>k_top（每人选几个）</div>Qwen3.6 每词选 8 个，决定单个用户的计算量。</div>

@@ -1,11 +1,11 @@
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import {
   SPLIT_K_COMPARE,
   bankOf,
   calcBankConflictStats,
 } from '../../../data/ch5Benchmarks.js';
 import MathDeepDive from '../../MathDeepDive.jsx';
-import { FormulaBridge, FormulaStepCard } from '../../FormulaFlow.jsx';
+import { FormulaBridge, FormulaDetailFold, FormulaStepCard } from '../../FormulaFlow.jsx';
 import Ch5FormulaLadder from './Ch5FormulaLadder.jsx';
 
 export default function BankConflictSplitStep() {
@@ -32,18 +32,14 @@ export default function BankConflictSplitStep() {
     <div className="stage-stack">
       <Ch5FormulaLadder activeStage={2} />
 
-      <div className="amdahl-intro-grid">
-        <div className="amdahl-intro-card">
-          <strong style={{ color: '#b497f8' }}>① Shared Memory 为什么要分 32 个 Bank？</strong>
-          把它想成食堂的 <strong>32 个打菜窗口</strong>。同一个 Warp 的 32 个线程同一拍来取菜，只要每人排不同窗口，<strong>1 拍全部搞定</strong>；全挤进同一个窗口就得排 32 轮长队！
-        </div>
-        <div className="amdahl-intro-card">
-          <strong style={{ color: '#52d1a0' }}>② Padding 和 XOR Swizzle 有啥区别？</strong>
-          Padding 在每行尾巴塞 1 个空盘（浪费 <code>3.125%</code> 空间，破坏对齐）；<strong>XOR Swizzle（<code>c ⊕ r</code>）</strong>只是巧妙换了个站位表，<strong>0 浪费、完美对齐、行列全 1 拍</strong>！
-        </div>
-        <div className="amdahl-intro-card">
-          <strong style={{ color: '#d4735e' }}>③ Split-K 切分为什么会算出“不一样的答案”？</strong>
-          实数加法满足结合律，但浮点数每加一次都要舍入！切 8 段树形归约和顺序累加相差 <strong>166 ULP</strong>，这就是改 Batch Size 后概率微漂的元凶。
+      <div className="step-lead" style={{ '--lead-tone': '#b497f8' }}>
+        <p>
+          把小块搬进 Shared Memory 后，32 个并行访问通道（Bank）若撞进同一个窗口就会被迫排 <strong>32 轮长队</strong>；用 <strong>XOR Swizzle（<code>c ⊕ r</code>）</strong>零空间浪费即可 1 拍打通。另一方面，把归约切段（Split-K）虽然并行更高，却会因为浮点舍入触发微小的数值漂移。
+        </p>
+        <div className="step-lead-meta">
+          <span><code>ULP（最低有效位间距）</code>= 两个相邻浮点数之间的最小刻度差</span>
+          <span><code>Logprobs</code>= 模型对每个候选词给出的对数概率</span>
+          <span><code>KL 散度</code>= 衡量两份输出概率分布差得多远的指标</span>
         </div>
       </div>
 
@@ -82,8 +78,8 @@ export default function BankConflictSplitStep() {
               <div key={`ch-${c}`} className="ch5-bank-hdr mono">{c}</div>
             ))}
             {rows.map((r) => (
-              <>
-                <div key={`rh-${r}`} className="ch5-bank-hdr mono">{r}</div>
+              <Fragment key={`row-${r}`}>
+                <div className="ch5-bank-hdr mono">{r}</div>
                 {cols.map((c) => {
                   const b = bankOf(mode, r, c);
                   const isActive = (accessDir === 'row' && r === fixedIdx) || (accessDir === 'col' && c === fixedIdx);
@@ -98,7 +94,7 @@ export default function BankConflictSplitStep() {
                     </div>
                   );
                 })}
-              </>
+              </Fragment>
             ))}
           </div>
         </div>
@@ -159,6 +155,14 @@ export default function BankConflictSplitStep() {
           </div>
         </div>
         <p style={{ margin: '8px 0 0', fontSize: '0.8rem', color: 'var(--ink-muted)' }}>{splitItem.note}</p>
+
+        <div className="lens-explain" style={{ marginTop: 10 }}>
+          <strong style={{ color: '#d4735e' }}>3 个数字秒懂浮点非结合律（改个括号答案就变）：</strong>
+          <span className="mono">
+            {`(1e16 + (−1e16)) + 1 = ${(1e16 + -1e16) + 1}   vs   1e16 + (−1e16 + 1) = ${1e16 + (-1e16 + 1)}`}
+          </span>
+          <span>——因为浮点数只有有限位小数，大数吃小数时会先把 <code>+1</code> 舍掉变成 <code>0</code>！</span>
+        </div>
       </div>
 
       <MathDeepDive
@@ -180,14 +184,21 @@ export default function BankConflictSplitStep() {
 \end{aligned}`}
             summary="异或（⊕）在固定任意一个输入时都是一一对应（双射）！所以固定 r 扫列 c 时，c ⊕ r 遍历全部 32 个 Bank；固定 c 扫行 r 时，c ⊕ r 同样遍历全部 32 个 Bank——零字节浪费！"
             liveStrip={<span className="mono">{`当前模式 ${mode} · ${accessDir === 'row' ? '按行' : '按列'}访问 → ${stats.maxWays} 路冲突`}</span>}
-          />
+          >
+            <FormulaDetailFold title="三种布局一行一列怎么算？" tag="符号 + 算例" tone="#b497f8" defaultOpen={false}>
+              <div className="formula-subgrid">
+                <div className="formula-subcard"><div className="formula-subcard-title" style={{ color: '#d4735e' }}>Naive：只看列号 c</div>按列读（固定 <code>c=0</code>）时 32 个线程全挤进 <code>B0</code>，排队 <code>32 轮</code>！</div>
+                <div className="formula-subcard"><div className="formula-subcard-title" style={{ color: '#52d1a0' }}>Padding vs Swizzle</div>Padding 多插 1 列浪费 <code>3.125%</code> 且破坏 128B 对齐；<code>c ⊕ r</code> 靠异或把地址重新洗牌，零浪费实现行列全 1 轮。</div>
+              </div>
+            </FormulaDetailFold>
+          </FormulaStepCard>
 
           <FormulaBridge
-            fromLabel="解决片上读写堵车后"
-            toLabel="注意跨段切分带来的数值漂移陷阱"
-            reason="硬件为了榨满并行度常常改变加法树形状，但浮点数加法并不严格满足结合律。"
-            tone="#d4735e"
-          />
+            from="解决片上读写堵车后"
+            to="注意跨段切分带来的数值漂移陷阱"
+          >
+            硬件为了榨满并行度常常改变加法树形状，但浮点数加法并不严格满足结合律。
+          </FormulaBridge>
 
           <FormulaStepCard
             step={2}
@@ -197,7 +208,14 @@ export default function BankConflictSplitStep() {
             shapeTex={String.raw`\Delta = 166\text{ ULP}`}
             tex={String.raw`(a + b) + c \neq a + (b + c)`}
             summary="即使温度设为 0、权重完全不动，只要推理引擎在 B=1 选 Split-K、B=32 切回普通 GEMM，同一个 Prompt 的 Logprobs 仍可能微漂；在强化学习训推对齐里甚至会放大成 KL 爆炸。"
-          />
+          >
+            <FormulaDetailFold title="166 ULP 会造成多大实际影响？" tag="算例 + 影响" tone="#d4735e" defaultOpen={false}>
+              <div className="formula-subgrid">
+                <div className="formula-subcard"><div className="formula-subcard-title" style={{ color: '#d4735e' }}>3 数玩具对比</div><code>(1e16 + 1) − 1e16 = 0</code>（1 被大数吞掉），而 <code>1e16 + (1 − 1e16) = 1</code>——只是加的顺序换了！</div>
+                <div className="formula-subcard"><div className="formula-subcard-title" style={{ color: '#eab354' }}>为何 RL 训推对齐最怕？</div>哪怕单层只漂几百个最小刻度，叠过几十层再进 Softmax 和 KL 散度就会放大成策略崩溃或无法复现的评测波动。</div>
+              </div>
+            </FormulaDetailFold>
+          </FormulaStepCard>
         </div>
       </MathDeepDive>
     </div>

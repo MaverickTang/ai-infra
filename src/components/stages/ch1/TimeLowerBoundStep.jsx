@@ -39,6 +39,17 @@ export default function TimeLowerBoundStep() {
     <div className="stage-stack">
       <Ch1FormulaLadder activeStage={4} />
 
+      <div className="step-lead" style={{ '--lead-tone': '#d4735e' }}>
+        <p>
+          上一节算清 70B（8-bit）能卡边塞进单张 80 GB H100，可装得下不等于吐字快。这一节把「搬权重」和「做算术」拉上同一条时间轴赛跑，亲手试试砸钱升级哪一项才能真正把生成时间打下来。
+        </p>
+        <div className="step-lead-meta">
+          <span>
+            口径对照：第 3 节 <code>73.73 GB</code> 为含分组缩放与 BF16 保留层的精确账本；本节按原书心算惯例取 <code>70 GB</code> 近似（<code>70B × 1 B</code>），搬运下界 <code>20.90 ms</code>（按精确 <code>73.73 GB</code> 为 <code>22.01 ms</code>，结论一致）。
+          </span>
+        </div>
+      </div>
+
       {/* Main Race Panel: 70B 8-bit @ H100 (B=1) */}
       <div className="panel-box">
         <div className="race-header">
@@ -147,20 +158,10 @@ export default function TimeLowerBoundStep() {
       <div className="panel-box">
         <div className="mono panel-kicker">补充直觉 · Amdahl 定律（为什么只优化次要环节没用？）</div>
 
-        {/* Why -> What for -> How it works */}
-        <div className="amdahl-intro-grid">
-          <div className="amdahl-intro-card">
-            <strong style={{ color: '#d4735e' }}>① 为什么要引入它？</strong>
-            刚才你亲眼看到：给 70B Decode 砸钱把算力翻倍，总耗时居然一毫秒没省。系统工程里最亏的事就是“使出吃奶的力气优化错了地方”，所以动手前得先有一把量天花板的尺子。
-          </div>
-          <div className="amdahl-intro-card">
-            <strong style={{ color: '#eab354' }}>② 它有什么用？</strong>
-            帮你在改代码或买硬件之前<strong>排雷定优先级</strong>：一眼分清哪个环节是真正拖后腿的大头（值得死磕），哪个环节就算加速到无穷快也救不了总时间（先放一边）。
-          </div>
-          <div className="amdahl-intro-card">
-            <strong style={{ color: '#52d1a0' }}>③ 它怎么工作？</strong>
-            把原总时间看成一根 <strong>100% 的木棒</strong>，切成两截：<strong>灰段（碰不到的死时间）纹丝不动</strong>，<strong>蓝段（能优化的部分）按倍数 s 缩短成绿段</strong>。新总时间 = 灰段 + 绿段！
-          </div>
+        <div className="step-lead" style={{ '--lead-tone': '#eab354', marginBottom: 12 }}>
+          <p>
+            刚才给 70B Decode 砸钱把算力翻倍，单步耗时一毫秒没省——因为算术只占不到 1%，搬权重才是 99% 的大头。<strong>Amdahl 定律</strong>把总时间画成一根 100% 的木棒：<strong>灰段（碰不到的死时间）纹丝不动</strong>，<strong>蓝段（能优化的部分）按倍数 s 缩成绿段</strong>，动手优化前一眼就能量出提速天花板。
+          </p>
         </div>
 
         <div className="sub-toolbar">
@@ -309,14 +310,42 @@ export default function TimeLowerBoundStep() {
             title="Amdahl 定律（局部优化天花板）"
             tone="#7ab3f8"
             shapeTex={String.raw`0 \le f \le 1`}
-            tex={String.raw`\mathrm{Speedup} = \frac{1}{(1 - f) + \dfrac{f}{s}} \le \frac{1}{1 - f}`}
+            tex={String.raw`\begin{aligned}
+\mathrm{Speedup} &= \frac{1}{(1 - f) + \dfrac{f}{s}} \\
+&\le \frac{1}{1 - f}
+\end{aligned}`}
             summary="分子 1 代表“优化前总时间”；分母两项相加就是“优化后新总时间”——(1 - f) 是优化碰不到的灰段，f ÷ s 是提速 s 倍后缩小的绿段。老时间除以新时间，就是整体变快了几倍。"
             liveStrip={
               <span className="mono">
                 {`f=${(amdahlF * 100).toFixed(1)}%, s=${amdahlS}× → 1 ÷ (${(1 - amdahlF).toFixed(3)} + ${(amdahlF / amdahlS).toFixed(3)}) = ${amdahl.speedup.toFixed(2)}×`}
               </span>
             }
-          />
+          >
+            <FormulaDetailFold
+              title="每个符号与 ÷ 含义：为什么提速天花板卡死在 1 / (1 − f)？"
+              tag="符号 + 实时手算"
+              tone="#7ab3f8"
+              defaultOpen={false}
+            >
+              <div className="formula-subgrid">
+                <div className="formula-subcard">
+                  <div className="formula-subcard-title" style={{ color: '#7ab3f8' }}>f（可加速占比，蓝段）</div>
+                  原总时间里真正能被这次优化改到的份额，取值 <code>0 ≤ f ≤ 1</code>。
+                </div>
+                <div className="formula-subcard">
+                  <div className="formula-subcard-title" style={{ color: '#a19f9a' }}>1 − f（固定死时间，灰段）</div>
+                  本次优化根本碰不到的耗时。就算蓝段缩成 <code>0</code>，这部分时间照样得花掉。
+                </div>
+                <div className="formula-subcard">
+                  <div className="formula-subcard-title" style={{ color: '#63d48c' }}>s（局部加速倍数）</div>
+                  蓝段提速 <code>s</code> 倍后，耗时从 <code>f</code> 缩成 <code>f ÷ s</code>（绿段）。分母越接近 <code>1 − f</code>，整体提速越撞墙。
+                </div>
+              </div>
+              <p>
+                <strong>实时手算代入：</strong>当前 <code>f = {(amdahlF * 100).toFixed(1)}%</code>、<code>s = {amdahlS}×</code> → 灰段 <code>{(1 - amdahlF).toFixed(3)}</code> + 绿段 <code>{(amdahlF / amdahlS).toFixed(3)}</code> = 新耗时 <code>{((1 - amdahlF) + amdahlF / amdahlS).toFixed(3)}</code> → 整体提速 <strong><code>{amdahl.speedup.toFixed(2)}×</code></strong>；就算 <code>s → ∞</code>，天花板也死锁在 <strong><code>{amdahl.maxSpeedup.toFixed(2)}×</code></strong>。
+              </p>
+            </FormulaDetailFold>
+          </FormulaStepCard>
         </div>
       </MathDeepDive>
     </div>

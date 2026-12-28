@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Gauge, Pause, Play, RotateCcw } from 'lucide-react';
-import { ChapterPipelineLocator } from './PipelineMap.jsx';
+import SystemModelAnchor from './SystemModelAnchor.jsx';
 
 export default function StepControls({
   steps,
@@ -49,7 +49,7 @@ export default function StepControls({
 
   return (
     <div className="step-shell">
-      {locatorId && <ChapterPipelineLocator activeId={locatorId} onJumpChapter={onJumpChapter} />}
+      {locatorId && <SystemModelAnchor activeChId={locatorId} stepIndex={stepIndex} onJumpChapter={onJumpChapter} />}
 
       <div className="step-toolbar">
         <div className="btn-group">

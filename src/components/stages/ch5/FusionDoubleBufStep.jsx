@@ -4,7 +4,7 @@ import {
   calcDoubleBuffer,
 } from '../../../data/ch5Benchmarks.js';
 import MathDeepDive from '../../MathDeepDive.jsx';
-import { FormulaBridge, FormulaStepCard } from '../../FormulaFlow.jsx';
+import { FormulaBridge, FormulaDetailFold, FormulaStepCard } from '../../FormulaFlow.jsx';
 import Ch5FormulaLadder from './Ch5FormulaLadder.jsx';
 
 export default function FusionDoubleBufStep() {
@@ -20,18 +20,13 @@ export default function FusionDoubleBufStep() {
     <div className="stage-stack">
       <Ch5FormulaLadder activeStage={3} />
 
-      <div className="amdahl-intro-grid">
-        <div className="amdahl-intro-card">
-          <strong style={{ color: '#52d1a0' }}>① 什么是算子融合？</strong>
-          别把拍黄瓜拆成“切完放回冰箱→拿出来加醋再放回冰箱→再拿出来拌”。把 <code>SiLU → Mul → FP8 量化</code> 合并进 <strong>1 个 Kernel</strong>，在寄存器里一气呵成！
-        </div>
-        <div className="amdahl-intro-card">
-          <strong style={{ color: '#eab354' }}>② 省 96 MiB 流量 = 省 96 MiB 显存吗？</strong>
-          <strong>错！</strong>流量是<strong>时间上的累加</strong>（来回倒腾几次），显存峰值是<strong>空间上同一时刻最多留几张桌子</strong>。未融合时会复用缓冲区，所以三合一融合峰值只从 <code>72 → 60 MiB</code>！
-        </div>
-        <div className="amdahl-intro-card">
-          <strong style={{ color: '#7ab3f8' }}>③ 双缓冲什么时候能提速近 2 倍？</strong>
-          只有当搬运耗时和计算耗时<strong>差不多相等</strong>（<code>t_m ≈ t_c</code>）时！如果严重访存受限（<code>1.29 vs 0.28 μs</code>），双缓冲最多只藏掉短短的计算时间，只能省 <code>13.4%</code>。
+      <div className="step-lead" style={{ '--lead-tone': '#52d1a0' }}>
+        <p>
+          把 <code>SiLU → Mul → FP8 量化</code> 合并进 1 个 Kernel，能砍掉 <strong>61.5% 的 HBM 来回流量</strong>，但因为未融合也会复用临时缓冲，空间峰值只降了 12 MiB。再叠上双缓冲流水线，能把较短那一项藏进较长项背后——但仅在 <code>t_m ≈ t_c</code> 时收益接近 2 倍。
+        </p>
+        <div className="step-lead-meta">
+          <span><code>流量（Traffic）</code>= 时间维度来回读写总字节</span>
+          <span><code>峰值显存（Peak）</code>= 空间维度同一时刻最多活着的缓冲区</span>
         </div>
       </div>
 
@@ -45,6 +40,143 @@ export default function FusionDoubleBufStep() {
               {m.name}
             </button>
           ))}
+        </div>
+
+        <div className="svg-wrap wide-scroll" style={{ marginBottom: 12 }}>
+          {(() => {
+            const isFused = modeId === 'fused2' || modeId === 'fused3';
+            const hasQuant = modeId === 'unfused3' || modeId === 'fused3';
+            const quantBounce = modeId === 'unfused3';
+            const outLabel = hasQuant ? 'Z_q (12 MiB)' : 'Z (24 MiB)';
+            return (
+              <svg viewBox="0 0 740 144" width="100%" role="img" aria-label="SwiGLU 与 FP8 融合前后 HBM 往返与寄存器直通对比图">
+                <defs>
+                  <marker id="ch5-fus-arr-red" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto">
+                    <path d="M1 1 L7 4 L1 7" fill="none" stroke="#d4735e" strokeWidth="1.4" />
+                  </marker>
+                  <marker id="ch5-fus-arr-green" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto">
+                    <path d="M1 1 L7 4 L1 7" fill="none" stroke="#52d1a0" strokeWidth="1.4" />
+                  </marker>
+                  <marker id="ch5-fus-arr-blue" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto">
+                    <path d="M1 1 L7 4 L1 7" fill="none" stroke="#7ab3f8" strokeWidth="1.3" />
+                  </marker>
+                </defs>
+
+                {/* On-chip register lane */}
+                <rect x="14" y="10" width="712" height="68" rx="8" fill={isFused ? 'rgba(82,209,160,0.06)' : 'rgba(255,255,255,0.025)'} stroke={isFused ? 'rgba(82,209,160,0.45)' : 'rgba(255,255,255,0.12)'} strokeWidth="1.2" />
+                <text x="26" y="24" fill={isFused ? '#52d1a0' : '#a19f9a'} fontSize="9.2" fontFamily="var(--mono)">
+                  {isFused ? '片上寄存器 · 单核直通（中间张量零落盘）' : '片上寄存器 · 多核拆散（中间张量往返 HBM）'}
+                </text>
+                <text x="714" y="24" textAnchor="end" fill={isFused ? '#52d1a0' : '#d4735e'} fontSize="9.5" fontWeight="700" fontFamily="var(--mono)">
+                  {isFused
+                    ? `${mode.kernels} 次启动 · ${mode.trafficMiB} MiB（省 ${saveTrafficVsUnfused3.toFixed(1)}%）`
+                    : `${mode.kernels} 次启动 · ${mode.trafficMiB} MiB（含 HBM 往返）`}
+                </text>
+
+                {/* Fused kernel grouping outline */}
+                {isFused && (
+                  <rect
+                    x="114"
+                    y="30"
+                    width={hasQuant ? 502 : 312}
+                    height="41"
+                    rx="7"
+                    fill="none"
+                    stroke="#52d1a0"
+                    strokeWidth="1.1"
+                    strokeDasharray="4 3"
+                  />
+                )}
+
+                {/* HBM lane */}
+                <rect x="14" y="88" width="712" height="48" rx="8" fill="rgba(212,115,94,0.04)" stroke="rgba(255,255,255,0.10)" strokeWidth="1.1" />
+                <text x="24" y="116" fill="#8c8a85" fontSize="9.5" fontWeight="700" fontFamily="var(--mono)">HBM</text>
+
+                {/* Input G, U in HBM */}
+                <rect x="62" y="97" width="84" height="30" rx="5" fill="rgba(122,179,248,0.14)" stroke="#7ab3f8" strokeWidth="1.2" />
+                <text x="104" y="115" textAnchor="middle" fill="#7ab3f8" fontSize="9.5" fontWeight="700" fontFamily="var(--mono)">G, U (48M)</text>
+
+                {/* Arrow G,U -> Stage 1 */}
+                <path d="M 104 97 L 104 51 L 120 51" fill="none" stroke="#7ab3f8" strokeWidth="1.5" markerEnd="url(#ch5-fus-arr-blue)" />
+
+                {/* Stage 1: SiLU */}
+                <rect x="122" y="35" width="102" height="32" rx="5" fill="rgba(122,179,248,0.12)" stroke="#7ab3f8" strokeWidth="1.2" />
+                <text x="173" y="55" textAnchor="middle" fill="#f2efe9" fontSize="10" fontWeight="700" fontFamily="var(--mono)">SiLU(G)</text>
+
+                {/* Stage 2: Mul */}
+                <rect x="316" y="35" width="102" height="32" rx="5" fill="rgba(180,151,248,0.12)" stroke="#b497f8" strokeWidth="1.2" />
+                <text x="367" y="55" textAnchor="middle" fill="#f2efe9" fontSize="10" fontWeight="700" fontFamily="var(--mono)">Mul (×U)</text>
+
+                {/* Stage 3: FP8 Quant */}
+                <rect
+                  x="506"
+                  y="35"
+                  width="102"
+                  height="32"
+                  rx="5"
+                  fill={hasQuant ? 'rgba(82,209,160,0.12)' : 'rgba(255,255,255,0.02)'}
+                  stroke={hasQuant ? '#52d1a0' : 'rgba(255,255,255,0.2)'}
+                  strokeWidth="1.2"
+                  strokeDasharray={hasQuant ? undefined : '3 3'}
+                />
+                <text x="557" y="55" textAnchor="middle" fill={hasQuant ? '#f2efe9' : '#8c8a85'} fontSize="10" fontWeight="700" fontFamily="var(--mono)">
+                  {hasQuant ? 'FP8 量化' : '无独立量化'}
+                </text>
+
+                {/* Output Z or Z_q in HBM */}
+                <rect x="626" y="97" width="88" height="30" rx="5" fill={isFused ? 'rgba(82,209,160,0.16)' : 'rgba(234,179,84,0.14)'} stroke={isFused ? '#52d1a0' : '#eab354'} strokeWidth="1.3" />
+                <text x="670" y="115" textAnchor="middle" fill={isFused ? '#52d1a0' : '#eab354'} fontSize="9.3" fontWeight="700" fontFamily="var(--mono)">{outLabel}</text>
+
+                {/* Path Stage 1 -> Stage 2 (T) */}
+                {isFused ? (
+                  <g>
+                    <line x1="224" y1="51" x2="314" y2="51" stroke="#52d1a0" strokeWidth="2.2" markerEnd="url(#ch5-fus-arr-green)" />
+                    <text x="270" y="45" textAnchor="middle" fill="#52d1a0" fontSize="8.5" fontFamily="var(--mono)">寄存器直通</text>
+                  </g>
+                ) : (
+                  <g>
+                    <rect x="234" y="97" width="76" height="30" rx="5" fill="rgba(212,115,94,0.18)" stroke="#d4735e" strokeWidth="1.3" />
+                    <text x="272" y="115" textAnchor="middle" fill="#d4735e" fontSize="9.3" fontWeight="700" fontFamily="var(--mono)">T (24M)</text>
+                    <path d="M 224 51 L 252 51 L 252 95" fill="none" stroke="#d4735e" strokeWidth="1.6" markerEnd="url(#ch5-fus-arr-red)" />
+                    <path d="M 290 97 L 290 51 L 314 51" fill="none" stroke="#d4735e" strokeWidth="1.6" markerEnd="url(#ch5-fus-arr-red)" />
+                    <text x="239" y="83" textAnchor="end" fill="#d4735e" fontSize="8.3" fontFamily="var(--mono)">写T</text>
+                    <text x="295" y="83" textAnchor="start" fill="#d4735e" fontSize="8.3" fontFamily="var(--mono)">读T</text>
+                  </g>
+                )}
+
+                {/* Path Stage 2 -> Stage 3 -> Output */}
+                {modeId === 'fused3' && (
+                  <g>
+                    <line x1="418" y1="51" x2="504" y2="51" stroke="#52d1a0" strokeWidth="2.2" markerEnd="url(#ch5-fus-arr-green)" />
+                    <text x="462" y="45" textAnchor="middle" fill="#52d1a0" fontSize="8.5" fontFamily="var(--mono)">寄存器直通</text>
+                    <path d="M 608 51 L 670 51 L 670 95" fill="none" stroke="#52d1a0" strokeWidth="2" markerEnd="url(#ch5-fus-arr-green)" />
+                    <text x="656" y="83" textAnchor="end" fill="#52d1a0" fontSize="8.3" fontFamily="var(--mono)">写Z_q</text>
+                  </g>
+                )}
+                {quantBounce && (
+                  <g>
+                    <rect x="424" y="97" width="76" height="30" rx="5" fill="rgba(212,115,94,0.18)" stroke="#d4735e" strokeWidth="1.3" />
+                    <text x="462" y="115" textAnchor="middle" fill="#d4735e" fontSize="9.3" fontWeight="700" fontFamily="var(--mono)">Z (24M)</text>
+                    <path d="M 418 51 L 444 51 L 444 95" fill="none" stroke="#d4735e" strokeWidth="1.6" markerEnd="url(#ch5-fus-arr-red)" />
+                    <path d="M 480 97 L 480 51 L 504 51" fill="none" stroke="#d4735e" strokeWidth="1.6" markerEnd="url(#ch5-fus-arr-red)" />
+                    <text x="438" y="83" textAnchor="end" fill="#d4735e" fontSize="8.3" fontFamily="var(--mono)">写Z</text>
+                    <text x="485" y="83" textAnchor="start" fill="#d4735e" fontSize="8.3" fontFamily="var(--mono)">读Z</text>
+                    <path d="M 608 51 L 670 51 L 670 95" fill="none" stroke="#d4735e" strokeWidth="1.6" markerEnd="url(#ch5-fus-arr-red)" />
+                    <text x="656" y="83" textAnchor="end" fill="#d4735e" fontSize="8.3" fontFamily="var(--mono)">写Z_q</text>
+                  </g>
+                )}
+                {(modeId === 'fused2' || modeId === 'unfused2') && (
+                  <path
+                    d="M 418 62 L 418 82 L 670 82 L 670 95"
+                    fill="none"
+                    stroke={modeId === 'fused2' ? '#52d1a0' : '#7ab3f8'}
+                    strokeWidth="1.8"
+                    markerEnd={modeId === 'fused2' ? 'url(#ch5-fus-arr-green)' : 'url(#ch5-fus-arr-blue)'}
+                  />
+                )}
+              </svg>
+            );
+          })()}
         </div>
 
         <div className="ch4-bar-list">
@@ -115,21 +247,127 @@ export default function FusionDoubleBufStep() {
           </div>
         </div>
 
-        <div className="ch4-bar-list" style={{ marginTop: 12 }}>
-          <div className="ch4-bar-row">
-            <div className="ch4-bar-meta"><strong style={{ color: '#d4735e' }}>串行执行 n(t_m + t_c)</strong></div>
-            <div className="ch4-bar-track">
-              <div className="ch4-bar-fill" style={{ width: '100%', background: '#d4735e' }} />
-            </div>
-            <div className="ch4-bar-val mono"><span>{`${db.tSerial.toFixed(2)} μs`}</span></div>
-          </div>
-          <div className="ch4-bar-row">
-            <div className="ch4-bar-meta"><strong style={{ color: '#52d1a0' }}>双缓冲重叠流水</strong></div>
-            <div className="ch4-bar-track">
-              <div className="ch4-bar-fill" style={{ width: `${(db.tPipe / db.tSerial) * 100}%`, background: '#52d1a0' }} />
-            </div>
-            <div className="ch4-bar-val mono"><span>{`${db.tPipe.toFixed(2)} μs`}</span></div>
-          </div>
+        <div className="svg-wrap wide-scroll" style={{ marginTop: 12 }}>
+          {(() => {
+            const plotX = 110;
+            const plotW = 606;
+            const maxT = db.tSerial;
+            const tx = (t) => plotX + (t / maxT) * plotW;
+            const tw = (dt) => Math.max(0, (dt / maxT) * plotW);
+
+            const mStart = [];
+            const mEnd = [];
+            const cStart = [];
+            const cEnd = [];
+            for (let i = 0; i < 4; i += 1) {
+              const freeBuf = i >= 2 ? cEnd[i - 2] : 0;
+              const prevDma = i >= 1 ? mEnd[i - 1] : 0;
+              mStart[i] = Math.max(prevDma, freeBuf);
+              mEnd[i] = mStart[i] + tMemUs;
+              const prevComp = i >= 1 ? cEnd[i - 1] : 0;
+              cStart[i] = Math.max(mEnd[i], prevComp);
+              cEnd[i] = cStart[i] + tCompUs;
+            }
+            const saveW = tw(db.saveUs);
+            const bottleneckNote = tMemUs > tCompUs * 1.15
+              ? '访存受限：计算轨空闲'
+              : tCompUs > tMemUs * 1.15
+                ? '计算受限：DMA 轨空闲'
+                : '搬算平衡：逼近 2×';
+            return (
+              <svg viewBox="0 0 740 164" width="100%" role="img" aria-label="双缓冲 DMA 搬运轨与计算轨 4 块甘特时间轴图">
+                <defs>
+                  <pattern id="ch5-db-hatch" width="6" height="6" patternTransform="rotate(45)" patternUnits="userSpaceOnUse">
+                    <line x1="0" y1="0" x2="0" y2="6" stroke="rgba(212,115,94,0.32)" strokeWidth="2" />
+                  </pattern>
+                </defs>
+
+                {/* Serial section */}
+                <text x="110" y="15" fill="#d4735e" fontSize="9.5" fontWeight="700" fontFamily="var(--mono)">
+                  {`串行执行 n(t_m + t_c) = ${db.tSerial.toFixed(2)} μs`}
+                </text>
+                <text x="16" y="37" fill="#a19f9a" fontSize="9.2" fontFamily="var(--mono)">串行 DMA</text>
+                <text x="16" y="59" fill="#a19f9a" fontSize="9.2" fontFamily="var(--mono)">串行 计算</text>
+                <rect x={plotX} y="24" width={plotW} height="18" rx="3" fill="rgba(255,255,255,0.03)" />
+                <rect x={plotX} y="46" width={plotW} height="18" rx="3" fill="rgba(255,255,255,0.03)" />
+
+                {[0, 1, 2, 3].map((i) => {
+                  const sm = i * (tMemUs + tCompUs);
+                  const sc = sm + tMemUs;
+                  const wm = tw(tMemUs);
+                  const wc = tw(tCompUs);
+                  return (
+                    <g key={i}>
+                      <rect x={tx(sm)} y="24" width={wm} height="18" rx="2" fill="rgba(122,179,248,0.28)" stroke="#7ab3f8" strokeWidth="1" />
+                      {wm >= 22 && <text x={tx(sm) + wm / 2} y="36" textAnchor="middle" fill="#f2efe9" fontSize="8.8" fontFamily="var(--mono)">{`M${i}`}</text>}
+                      <rect x={tx(sc)} y="24" width={wc} height="18" fill="url(#ch5-db-hatch)" opacity="0.55" />
+
+                      <rect x={tx(sm)} y="46" width={wm} height="18" fill="url(#ch5-db-hatch)" opacity="0.55" />
+                      <rect x={tx(sc)} y="46" width={wc} height="18" rx="2" fill="rgba(234,179,84,0.28)" stroke="#eab354" strokeWidth="1" />
+                      {wc >= 22 && <text x={tx(sc) + wc / 2} y="58" textAnchor="middle" fill="#f2efe9" fontSize="8.8" fontFamily="var(--mono)">{`C${i}`}</text>}
+                    </g>
+                  );
+                })}
+
+                <line x1="16" y1="74" x2="722" y2="74" stroke="rgba(255,255,255,0.09)" strokeDasharray="3 3" />
+
+                {/* Double-buffer pipeline section */}
+                <text x="110" y="88" fill="#52d1a0" fontSize="9.5" fontWeight="700" fontFamily="var(--mono)">
+                  {`双缓冲流水 = ${db.tPipe.toFixed(2)} μs（提速 ${db.speedup.toFixed(2)}× · ${bottleneckNote}）`}
+                </text>
+                <text x="16" y="110" fill="#7ab3f8" fontSize="9.2" fontFamily="var(--mono)">流水 DMA</text>
+                <text x="16" y="132" fill="#52d1a0" fontSize="9.2" fontFamily="var(--mono)">流水 计算</text>
+                <rect x={plotX} y="97" width={plotW} height="18" rx="3" fill="rgba(255,255,255,0.03)" />
+                <rect x={plotX} y="119" width={plotW} height="18" rx="3" fill="rgba(255,255,255,0.03)" />
+
+                {[0, 1, 2, 3].map((i) => {
+                  const wm = tw(tMemUs);
+                  const wc = tw(tCompUs);
+                  const dmaGapStart = i >= 1 ? mEnd[i - 1] : 0;
+                  const dmaGapDur = mStart[i] - dmaGapStart;
+                  const compGapStart = i >= 1 ? cEnd[i - 1] : 0;
+                  const compGapDur = cStart[i] - compGapStart;
+                  return (
+                    <g key={i}>
+                      {dmaGapDur > 0.01 && <rect x={tx(dmaGapStart)} y="97" width={tw(dmaGapDur)} height="18" fill="url(#ch5-db-hatch)" opacity="0.65" />}
+                      <rect x={tx(mStart[i])} y="97" width={wm} height="18" rx="2" fill="rgba(122,179,248,0.34)" stroke="#7ab3f8" strokeWidth="1.1" />
+                      {wm >= 22 && <text x={tx(mStart[i]) + wm / 2} y="109" textAnchor="middle" fill="#f2efe9" fontSize="8.8" fontFamily="var(--mono)">{`M${i}`}</text>}
+
+                      {compGapDur > 0.01 && <rect x={tx(compGapStart)} y="119" width={tw(compGapDur)} height="18" fill="url(#ch5-db-hatch)" opacity="0.65" />}
+                      <rect x={tx(cStart[i])} y="119" width={wc} height="18" rx="2" fill="rgba(82,209,160,0.34)" stroke="#52d1a0" strokeWidth="1.1" />
+                      {wc >= 22 && <text x={tx(cStart[i]) + wc / 2} y="131" textAnchor="middle" fill="#f2efe9" fontSize="8.8" fontFamily="var(--mono)">{`C${i}`}</text>}
+                    </g>
+                  );
+                })}
+
+                {/* Saved time zone */}
+                {saveW > 6 && (
+                  <g>
+                    <rect x={tx(db.tPipe)} y="97" width={saveW} height="40" rx="3" fill="rgba(99,212,140,0.10)" stroke="#63d48c" strokeWidth="1" strokeDasharray="3 2" />
+                    {saveW >= 54 && (
+                      <text x={tx(db.tPipe) + saveW / 2} y="121" textAnchor="middle" fill="#63d48c" fontSize="9" fontWeight="700" fontFamily="var(--mono)">
+                        {`省 ${db.saveUs.toFixed(2)}μs`}
+                      </text>
+                    )}
+                  </g>
+                )}
+
+                {/* Bottom time axis */}
+                <line x1={plotX} y1="145" x2={plotX + plotW} y2="145" stroke="rgba(255,255,255,0.2)" />
+                {[0, 0.25, 0.5, 0.75, 1].map((f) => {
+                  const px = plotX + f * plotW;
+                  return (
+                    <g key={f}>
+                      <line x1={px} y1="145" x2={px} y2="149" stroke="rgba(255,255,255,0.25)" />
+                      <text x={px} y="159" textAnchor={f === 0 ? 'start' : f === 1 ? 'end' : 'middle'} fill="#8c8a85" fontSize="8.8" fontFamily="var(--mono)">
+                        {`${(f * maxT).toFixed(2)} μs`}
+                      </text>
+                    </g>
+                  );
+                })}
+              </svg>
+            );
+          })()}
         </div>
 
         <div className="vlm-kpi-grid" style={{ marginTop: 12 }}>
@@ -156,16 +394,25 @@ export default function FusionDoubleBufStep() {
             title="双缓冲理想流水总耗时"
             tone="#52d1a0"
             shapeTex={String.raw`T_{\mathrm{pipe}} < T_{\mathrm{serial}}`}
-            tex={String.raw`T_{\mathrm{pipe}} = t_m + (n - 1) \times \max(t_m, t_c) + t_c`}
+            tex={String.raw`\begin{aligned}
+T_{\mathrm{pipe}} &= t_m + (n - 1) \max(t_m, t_c) + t_c
+\end{aligned}`}
             summary="第 1 块必须先搬进来（t_m），最后 1 块必须等算完收尾（t_c）；中间 n−1 步搬运和计算同时跑，由较慢的那个决定节拍 max(t_m, t_c)。"
             liveStrip={<span className="mono">{`当前：${tMemUs.toFixed(2)} + 3×max(${tMemUs.toFixed(2)}, ${tCompUs.toFixed(2)}) + ${tCompUs.toFixed(2)} = ${db.tPipe.toFixed(2)} μs`}</span>}
-          />
+          >
+            <FormulaDetailFold title="每个符号与两档场景收益对比" tag="符号 + 算例" tone="#52d1a0" defaultOpen={false}>
+              <div className="formula-subgrid">
+                <div className="formula-subcard"><div className="formula-subcard-title" style={{ color: '#d4735e' }}>访存严重受限（1.29 vs 0.28）</div>串行 <code>6.28 μs</code> vs 双缓冲 <code>5.44 μs</code>，只省 <code>13.4%</code>（藏掉的那点计算时间太短）。</div>
+                <div className="formula-subcard"><div className="formula-subcard-title" style={{ color: '#52d1a0' }}>搬算平衡拐点（1.00 vs 1.00）</div>串行 <code>8.00 μs</code> vs 双缓冲 <code>5.00 μs</code>（<code>n</code> 越大越逼近 <code>2×</code> 加速）！</div>
+              </div>
+            </FormulaDetailFold>
+          </FormulaStepCard>
           <FormulaBridge
-            fromLabel="逐元素算子轻松融合"
-            toLabel="下一节攻克最难的归约融合：FlashAttention"
-            reason="Softmax 必须先知道整行最大值才能除，怎么也能装进片上流式融掉？"
-            tone="#d4735e"
-          />
+            from="逐元素算子轻松融合"
+            to="下一节攻克最难的归约融合：FlashAttention"
+          >
+            Softmax 必须先知道整行最大值才能除，怎么也能装进片上流式融掉？
+          </FormulaBridge>
         </div>
       </MathDeepDive>
     </div>

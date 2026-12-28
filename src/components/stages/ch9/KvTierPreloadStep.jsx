@@ -33,18 +33,12 @@ export default function KvTierPreloadStep() {
     <div className="stage-stack">
       <Ch9FormulaLadder activeStage={4} />
 
-      <div className="amdahl-intro-grid">
-        <div className="amdahl-intro-card">
-          <strong style={{ color: '#7ab3f8' }}>① 容量公式 C ≥ rT 怎么定层级？</strong>
-          A100 连续跑无命中 8K Prefill 每秒吐 <strong>1.41 GB</strong> 新 KV。企业 API 10 秒复用只要 <strong>14.1 GB（HBM 够用）</strong>；个人聊天 10 分钟复用要 <strong>846 GB（必须上 SSD！）</strong>。
-        </div>
-        <div className="amdahl-intro-card">
-          <strong style={{ color: '#52d1a0' }}>② CachedAttention 怎么藏住读取？</strong>
-          串行先读再算要 <code>79.2 ms</code>；边算边读降到 <code>49.2 ms</code>；提前把<strong>前 14 层（448 MiB）</strong>预加载进 HBM 缓冲区，剩下 22 层完美藏进计算里 → <strong>30.9 ms</strong>！
-        </div>
-        <div className="amdahl-intro-card">
-          <strong style={{ color: '#d4735e' }}>③ SSD 最大的坑不是慢，是写爆寿命！</strong>
-          Solidigm D7-P5520（3.84 TB, 1 DWPD）每天只允许平均写 <strong>44.4 MB/s</strong>。1.41 GB/s 的 KV 速率超标 <strong>31.7×</strong>，不到 2 个月写废——最多准入 <strong>3.15%</strong>！
+      <div className="step-lead" style={{ '--lead-tone': '#b497f8' }}>
+        <p>
+          A100 连续跑无命中 8K Prefill 每秒吐出 <strong>1.41 GB</strong> 新 KV，10 分钟复用就得存下 <strong>846 GB</strong>，只能往 DRAM / SSD / 远端逐级下沉。真正的陷阱有两个：一是要提前预加载前 14 层（<code>448 MiB</code>）才能把 PCIe 读取完全藏进计算里；二是全量往 SSD 写会以 <strong>31.7×</strong> 的速度写爆寿命，准入率必须卡死在 <strong>≤ 3.15%</strong>。
+        </p>
+        <div className="step-lead-meta">
+          <span>术语速记：<code>DWPD</code>（Drive Writes Per Day）指 SSD 保修期内每天允许全盘擦写几次；<code>Mooncake</code> 是月之暗面开源的 PD 分离架构与 KV 缓存池线上 trace 参考。</span>
         </div>
       </div>
 
@@ -214,10 +208,20 @@ export default function KvTierPreloadStep() {
             title="容量与链路带宽的临界等效"
             tone="#7ab3f8"
             shapeTex={String.raw`\text{GB}`}
-            tex={String.raw`C \ge rT, \quad T_{\mathrm{write}} + k T_{\mathrm{read}} < k T_{\mathrm{recompute}}`}
+            tex={String.raw`\begin{aligned}
+C &\ge rT \\
+T_{\mathrm{write}} + k T_{\mathrm{read}} &< k T_{\mathrm{recompute}}
+\end{aligned}`}
             summary="取回 V 字节要 V/B，重算要 V/r，所以只要网速 B > r（1.41 GB/s）取回就比重算快；低于 1.41 GB/s（如 10 GbE 1.25 GB/s）直接重算更快！"
             liveStrip={<span>{`当前复用间隔 ${reuseSec}s → 需 ${tier.reqGB.toFixed(1)} GB (${tier.minTier})`}</span>}
-          />
+          >
+            <FormulaDetailFold title="为什么 r = 1.41 GB/s 同时管着容量和网速门槛？" tag="量纲对照" tone="#7ab3f8" defaultOpen={false}>
+              <ul>
+                <li><code>C ≥ rT</code>：只要数据必须保留 <code>T</code> 秒才能再被命中，期间新产生的 <code>rT</code> 字节就得全留在缓存里。</li>
+                <li><code>T_read &lt; T_recompute</code>：约去 KV 大小 <code>V</code> 后得到 <code>B &gt; r</code>。若远端只有 10 GbE（<code>1.25 GB/s</code>），跨网拉缓存比本地直接重算还慢。</li>
+              </ul>
+            </FormulaDetailFold>
+          </FormulaStepCard>
           <FormulaBridge>
             既然每层只需本层 KV，把前面读慢的那一段提前垫进 HBM 缓冲区，就能让后面全被计算吃掉。
           </FormulaBridge>
@@ -227,11 +231,13 @@ export default function KvTierPreloadStep() {
             title="CachedAttention 预加载缓冲区大小"
             tone="#52d1a0"
             shapeTex={String.raw`448\text{ MiB}`}
-            tex={String.raw`S_{\mathrm{buf}} = B_{\mathrm{PCIe}} \cdot (T_{\mathrm{read}} - T_{\mathrm{new}})`}
+            tex={String.raw`\begin{aligned}
+S_{\mathrm{buf}} &= B_{\mathrm{PCIe}} \cdot (T_{\mathrm{read}} - T_{\mathrm{new}})
+\end{aligned}`}
             summary="PCIe 整份读完比计算多出来的那段时间乘以带宽，正是开算前必须预先垫进 HBM 的字节数（约 13–14 层，448 MiB）。"
             liveStrip={<span>{`当前预加载 ${preloadLayers} 层 (${pre.preloadMiB} MiB) → 总耗时 ${pre.totalMs.toFixed(1)} ms`}</span>}
           >
-            <FormulaDetailFold label="为什么 Mooncake 线上 trace 里容量超过 50,000 块几乎不涨命中率？">
+            <FormulaDetailFold title="为什么 Mooncake 线上 trace 里容量超过 50,000 块几乎不涨命中率？">
               <p>因为超过一半的块一辈子只出现一次（冷尾），而 10% 的热点块贡献了 77% 的复用——所以 SSD 的 3.15% 准入额必须优先留给“二次确认的热门前缀”，绝不能见谁都写！</p>
             </FormulaDetailFold>
           </FormulaStepCard>

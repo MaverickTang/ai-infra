@@ -45,7 +45,7 @@ export default function App() {
   const [completed, setCompleted] = useState(readCompleted);
   const [activeChId, setActiveChId] = useState(readInitialChapter);
   const [glossaryOpen, setGlossaryOpen] = useState(false);
-  const [mapExpanded, setMapExpanded] = useState(true);
+  const [mapExpanded, setMapExpanded] = useState(false);
 
   useEffect(() => {
     try {

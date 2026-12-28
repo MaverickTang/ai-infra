@@ -47,6 +47,36 @@ export default function CapacityConcurrencyStep({ onJumpChapter }) {
     setWsGiB(p.workspaceGiB);
   };
 
+  // Forward VRAM slot-slicing bar geometry (viewBox 740×120)
+  const BAR_X = 20;
+  const BAR_Y = 44;
+  const BAR_W = 700;
+  const BAR_H = 36;
+  const G_PER_GI = 1024 ** 3 / 1e9; // 1.073741824
+
+  const fwdWsGB = wsGiB * G_PER_GI;
+  const fwdCap = Math.max(preset.capGB, 1);
+  const fwdUsedSlotsGB = fwd.bMax * fwd.kvReqGB;
+  const fwdRemGB = Math.max(0, fwd.freeGB - fwdUsedSlotsGB);
+  const fwdScale = BAR_W / fwdCap;
+  const fwdWeightW = Math.min(BAR_W, Math.max(0, preset.weightGB * fwdScale));
+  const fwdWsW = Math.min(Math.max(0, BAR_W - fwdWeightW), Math.max(0, fwdWsGB * fwdScale));
+  const fwdSlotZoneStart = BAR_X + fwdWeightW + fwdWsW;
+  const fwdAvailW = Math.max(0, BAR_X + BAR_W - fwdSlotZoneStart);
+  const fwdOneSlotW = fwd.kvReqGB * fwdScale;
+  const fwdUsedSlotsW = Math.min(fwdAvailW, Math.max(0, fwdUsedSlotsGB * fwdScale));
+  const fwdRemW = Math.max(0, BAR_X + BAR_W - (fwdSlotZoneStart + fwdUsedSlotsW));
+  const fwdDrawIndividual = fwd.bMax > 0 && fwd.bMax <= 16;
+
+  // Reverse capacity split bar geometry (viewBox 740×120)
+  const revWsGB = 2 * G_PER_GI;
+  const revCap = Math.max(revCapGB, 1);
+  const revScale = BAR_W / revCap;
+  const revWsW = Math.min(BAR_W, revWsGB * revScale);
+  const revKvW = Math.min(Math.max(0, BAR_W - revWsW), Math.max(0, rev.kvAllGB * revScale));
+  const revWeightW = Math.max(0, BAR_W - revWsW - revKvW);
+  const revOverflow = rev.weightBudgetGB < 0;
+
   return (
     <div className="stage-stack">
       <Ch2FormulaLadder activeStage={5} />
@@ -88,6 +118,125 @@ export default function CapacityConcurrencyStep({ onJumpChapter }) {
               </div>
             </div>
 
+            {/* Forward VRAM Slot-Slicing Bar SVG */}
+            <div className="svg-wrap wide-scroll" style={{ marginTop: 10, marginBottom: 10 }}>
+              <svg viewBox="0 0 740 120" width="100%" role="img" aria-label="显存切槽条：模型权重、工作区、并发请求槽位与向下取整余数">
+                <defs>
+                  <pattern id="ch2-cap-rem-hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+                    <rect width="7" height="7" fill="#181c22" />
+                    <line x1="0" y1="0" x2="0" y2="7" stroke="rgba(234,179,84,0.45)" strokeWidth="2.2" />
+                  </pattern>
+                </defs>
+
+                <text x={BAR_X} y="24" fill="#f2efe9" fontSize="11.5" fontFamily="var(--mono)" fontWeight="600">
+                  {`显存线性切分 · 总容量 ${preset.capGB} GB`}
+                </text>
+                <text x={BAR_X + BAR_W} y="24" textAnchor="end" fill={fwd.bMax >= 1 ? '#63d48c' : '#d4735e'} fontSize="11" fontFamily="var(--mono)" fontWeight="600">
+                  {fwd.freeGB < 0
+                    ? `固定占用超出 ${Math.abs(fwd.freeGB).toFixed(2)} GB！`
+                    : `⌊${fwd.freeGB.toFixed(2)} ÷ ${fwd.kvReqGB.toFixed(2)}⌋ = ⌊${fwd.rawRatio.toFixed(2)}⌋ → ${fwd.bMax} 槽`}
+                </text>
+
+                {/* Base track */}
+                <rect x={BAR_X} y={BAR_Y} width={BAR_W} height={BAR_H} rx="4" fill="#14171c" stroke="rgba(255,255,255,0.16)" strokeWidth="1" />
+
+                {/* Model weight segment */}
+                {fwdWeightW > 0 && (
+                  <g>
+                    <rect x={BAR_X} y={BAR_Y} width={fwdWeightW} height={BAR_H} fill="#b497f8" fillOpacity="0.88" />
+                    {fwdWeightW >= 78 && (
+                      <text x={BAR_X + fwdWeightW / 2} y={BAR_Y + 22} textAnchor="middle" fill="#120f1c" fontSize="10.8" fontFamily="var(--mono)" fontWeight="700">
+                        {`权重 ${preset.weightGB.toFixed(1)}G`}
+                      </text>
+                    )}
+                  </g>
+                )}
+
+                {/* Workspace segment */}
+                {fwdWsW > 0 && (
+                  <g>
+                    <rect x={BAR_X + fwdWeightW} y={BAR_Y} width={fwdWsW} height={BAR_H} fill="#6e7178" fillOpacity="0.9" />
+                    {fwdWsW >= 62 && (
+                      <text x={BAR_X + fwdWeightW + fwdWsW / 2} y={BAR_Y + 22} textAnchor="middle" fill="#f2efe9" fontSize="9.8" fontFamily="var(--mono)" fontWeight="600">
+                        工作区
+                      </text>
+                    )}
+                  </g>
+                )}
+
+                {/* Individual request slots (<=16) or merged block (>16) */}
+                {fwdDrawIndividual ? (
+                  Array.from({ length: fwd.bMax }).map((_, i) => {
+                    const gap = fwdOneSlotW > 8 ? 2 : 0.6;
+                    const sx = fwdSlotZoneStart + i * fwdOneSlotW + gap / 2;
+                    const sw = Math.max(1.5, fwdOneSlotW - gap);
+                    return (
+                      <g key={`slot-${i}`}>
+                        <rect x={sx} y={BAR_Y + 1} width={sw} height={BAR_H - 2} rx="2" fill="#4fd1c5" fillOpacity="0.9" />
+                        {sw >= 28 && (
+                          <text x={sx + sw / 2} y={BAR_Y + 22} textAnchor="middle" fill="#081a19" fontSize="9.8" fontFamily="var(--mono)" fontWeight="700">
+                            {`#${i + 1}`}
+                          </text>
+                        )}
+                      </g>
+                    );
+                  })
+                ) : (
+                  fwd.bMax > 16 && (
+                    <g>
+                      <rect x={fwdSlotZoneStart} y={BAR_Y + 1} width={fwdUsedSlotsW} height={BAR_H - 2} rx="2" fill="#4fd1c5" fillOpacity="0.9" />
+                      {fwdUsedSlotsW >= 54 && (
+                        <text x={fwdSlotZoneStart + fwdUsedSlotsW / 2} y={BAR_Y + 22} textAnchor="middle" fill="#081a19" fontSize="10.8" fontFamily="var(--mono)" fontWeight="700">
+                          {`×${fwd.bMax} 槽`}
+                        </text>
+                      )}
+                    </g>
+                  )
+                )}
+
+                {/* Hatched remainder that cannot fit one more slot */}
+                {fwd.freeGB >= 0 && fwdRemW > 1 && (
+                  <g>
+                    <rect
+                      x={fwdSlotZoneStart + fwdUsedSlotsW}
+                      y={BAR_Y + 1}
+                      width={fwdRemW}
+                      height={BAR_H - 2}
+                      fill="url(#ch2-cap-rem-hatch)"
+                      stroke="rgba(234,179,84,0.55)"
+                      strokeWidth="0.9"
+                    />
+                    {fwdRemW >= 62 && (
+                      <text x={fwdSlotZoneStart + fwdUsedSlotsW + fwdRemW / 2} y={BAR_Y + 22} textAnchor="middle" fill="#eab354" fontSize="9.5" fontFamily="var(--mono)" fontWeight="600">
+                        {`余 ${fwdRemGB.toFixed(1)}G`}
+                      </text>
+                    )}
+                  </g>
+                )}
+
+                {/* Bottom legend row */}
+                <rect x={BAR_X} y="97" width="9" height="9" rx="2" fill="#b497f8" />
+                <text x={BAR_X + 14} y="105" fill="#d9d6d0" fontSize="10.2" fontFamily="var(--mono)">
+                  {`权重 ${preset.weightGB.toFixed(2)} GB`}
+                </text>
+
+                <rect x="166" y="97" width="9" height="9" rx="2" fill="#6e7178" />
+                <text x="180" y="105" fill="#d9d6d0" fontSize="10.2" fontFamily="var(--mono)">
+                  {`工作区 ${fwdWsGB.toFixed(2)} GB`}
+                </text>
+
+                <rect x="312" y="97" width="9" height="9" rx="2" fill="#4fd1c5" />
+                <text x="326" y="105" fill="#4fd1c5" fontSize="10.2" fontFamily="var(--mono)">
+                  {`状态槽 ${fwd.bMax}×${fwd.kvReqGB.toFixed(2)} = ${fwdUsedSlotsGB.toFixed(2)} GB`}
+                </text>
+
+                <rect x="556" y="97" width="9" height="9" rx="2" fill="url(#ch2-cap-rem-hatch)" stroke="rgba(234,179,84,0.6)" strokeWidth="0.8" />
+                <text x="570" y="105" fill="#eab354" fontSize="10.2" fontFamily="var(--mono)">
+                  {`零头余数 ${fwdRemGB.toFixed(2)} GB`}
+                </text>
+              </svg>
+            </div>
+
             <div className="vlm-kpi-grid">
               <div className="vlm-kpi">
                 <div className="vlm-kpi-label">扣固定占用后剩余空间</div>
@@ -109,8 +258,11 @@ export default function CapacityConcurrencyStep({ onJumpChapter }) {
             </div>
 
             <div className="lens-explain" style={{ marginTop: 10 }}>
-              <strong style={{ color: 'var(--accent)' }}>案例说明：</strong>
-              <span>{preset.note}</span>
+              <strong style={{ color: 'var(--accent)' }}>实时容量诊断：</strong>
+              <span>
+                {`当前 S=${ctx.toLocaleString()} tok、工作区 ${wsGiB} GiB 时，剩余自由空间 ${fwd.freeGB.toFixed(2)} GB，单条请求状态 ${fwd.kvReqGB.toFixed(2)} GB → 最多并发 ${fwd.bMax} 条${fwd.bMax === 0 ? '（已装不下 1 条，请缩短 S 或减工作区！）' : `（⌊${fwd.rawRatio.toFixed(2)}⌋）`}。`}
+                {ctx === preset.ctx && wsGiB === preset.workspaceGiB ? `（基准案例：${preset.note}）` : ''}
+              </span>
             </div>
           </>
         ) : (
@@ -131,6 +283,80 @@ export default function CapacityConcurrencyStep({ onJumpChapter }) {
                   </button>
                 ))}
               </div>
+            </div>
+
+            {/* Reverse Capacity Split Bar SVG */}
+            <div className="svg-wrap wide-scroll" style={{ marginTop: 10, marginBottom: 10 }}>
+              <svg viewBox="0 0 740 120" width="100%" role="img" aria-label="容量反推切分条：总显存扣工作区和 KV 预留后剩余权重预算">
+                <text x={BAR_X} y="24" fill="#f2efe9" fontSize="11.5" fontFamily="var(--mono)" fontWeight="600">
+                  {`C = ${revCapGB} GB → 工作区 2.15G + ${revBatch}×8K KV + 权重预算`}
+                </text>
+                <text x={BAR_X + BAR_W} y="24" textAnchor="end" fill={revOverflow ? '#d4735e' : '#63d48c'} fontSize="11" fontFamily="var(--mono)" fontWeight="600">
+                  {revOverflow
+                    ? `预留已超出 ${Math.abs(rev.weightBudgetGB).toFixed(2)} GB！`
+                    : `÷ ${revBw} B/参 → N_max = ${rev.nMaxB.toFixed(2)}B`}
+                </text>
+
+                <rect x={BAR_X} y={BAR_Y} width={BAR_W} height={BAR_H} rx="4" fill="#14171c" stroke="rgba(255,255,255,0.16)" strokeWidth="1" />
+
+                {/* Workspace 2 GiB (2.15 GB) */}
+                {revWsW > 0 && (
+                  <g>
+                    <rect x={BAR_X} y={BAR_Y} width={revWsW} height={BAR_H} fill="#6e7178" fillOpacity="0.9" />
+                    {revWsW >= 62 && (
+                      <text x={BAR_X + revWsW / 2} y={BAR_Y + 22} textAnchor="middle" fill="#f2efe9" fontSize="9.8" fontFamily="var(--mono)" fontWeight="600">
+                        工作区
+                      </text>
+                    )}
+                  </g>
+                )}
+
+                {/* B×K KV Reservation */}
+                {revKvW > 0 && (
+                  <g>
+                    <rect x={BAR_X + revWsW} y={BAR_Y} width={revKvW} height={BAR_H} fill="#4fd1c5" fillOpacity="0.88" />
+                    {revBatch > 1 && revBatch <= 16 && revKvW / revBatch >= 10 && Array.from({ length: revBatch - 1 }).map((_, i) => {
+                      const lx = BAR_X + revWsW + ((i + 1) * revKvW) / revBatch;
+                      return (
+                        <line key={`kv-div-${i}`} x1={lx} y1={BAR_Y + 2} x2={lx} y2={BAR_Y + BAR_H - 2} stroke="rgba(8,26,25,0.45)" strokeWidth="1" />
+                      );
+                    })}
+                    {revKvW >= 78 && (
+                      <text x={BAR_X + revWsW + revKvW / 2} y={BAR_Y + 22} textAnchor="middle" fill="#081a19" fontSize="10.4" fontFamily="var(--mono)" fontWeight="700">
+                        {`KV ${rev.kvAllGB.toFixed(1)}G`}
+                      </text>
+                    )}
+                  </g>
+                )}
+
+                {/* Remaining weight budget -> N_max */}
+                {revWeightW > 0 && (
+                  <g>
+                    <rect x={BAR_X + revWsW + revKvW} y={BAR_Y} width={revWeightW} height={BAR_H} fill="#eab354" fillOpacity="0.88" />
+                    {revWeightW >= 120 && (
+                      <text x={BAR_X + revWsW + revKvW + revWeightW / 2} y={BAR_Y + 22} textAnchor="middle" fill="#1d1506" fontSize="10.8" fontFamily="var(--mono)" fontWeight="700">
+                        {`权重预算 ${rev.weightBudgetGB.toFixed(2)}G → ${rev.nMaxB.toFixed(2)}B`}
+                      </text>
+                    )}
+                  </g>
+                )}
+
+                {/* Bottom legend row */}
+                <rect x={BAR_X} y="97" width="9" height="9" rx="2" fill="#6e7178" />
+                <text x={BAR_X + 14} y="105" fill="#d9d6d0" fontSize="10.2" fontFamily="var(--mono)">
+                  工作区 2.15 GB (2 GiB)
+                </text>
+
+                <rect x="210" y="97" width="9" height="9" rx="2" fill="#4fd1c5" />
+                <text x="224" y="105" fill="#4fd1c5" fontSize="10.2" fontFamily="var(--mono)">
+                  {`${revBatch} 条 8K KV = ${rev.kvAllGB.toFixed(2)} GB`}
+                </text>
+
+                <rect x="444" y="97" width="9" height="9" rx="2" fill={revOverflow ? '#d4735e' : '#eab354'} />
+                <text x="458" y="105" fill={revOverflow ? '#d4735e' : '#eab354'} fontSize="10.2" fontFamily="var(--mono)">
+                  {`权重预算 ${rev.weightBudgetGB.toFixed(2)} GB (${revBw} B/参)`}
+                </text>
+              </svg>
             </div>
 
             <div className="vlm-kpi-grid">
@@ -164,7 +390,10 @@ export default function CapacityConcurrencyStep({ onJumpChapter }) {
             title="正推：单卡最多同时装几条请求？"
             tone="#63d48c"
             shapeTex={String.raw`\lfloor \cdot \rfloor = \text{向下取整}`}
-            tex={String.raw`B_{\max} = \left\lfloor \frac{M_{\mathrm{device}} - M_{\mathrm{weight}} - M_{\mathrm{workspace}}}{M_{\mathrm{state/req}}} \right\rfloor`}
+            tex={String.raw`\begin{aligned}
+B_{\max} &= \left\lfloor \frac{M_{\mathrm{free}}}{M_{\mathrm{state/req}}} \right\rfloor \\
+M_{\mathrm{free}} &= M_{\mathrm{device}} - M_{\mathrm{weight}} - M_{\mathrm{workspace}}
+\end{aligned}`}
             summary="分子先用两个减号把固定占用（权重 + 工作区）扣掉，得到真正能分给聊天的“自由空间”；再除以单条请求的状态大小，最后向下取整——因为剩余空间装“0.53 条请求”没有任何意义！"
             liveStrip={<span className="mono">{`(${preset.capGB} − ${preset.weightGB.toFixed(2)} − ${(wsGiB * 1.07374).toFixed(2)}) ÷ ${fwd.kvReqGB.toFixed(2)} = ${fwd.rawRatio.toFixed(2)} → ${fwd.bMax} 条`}</span>}
           >
@@ -184,7 +413,14 @@ export default function CapacityConcurrencyStep({ onJumpChapter }) {
             tex={String.raw`N_{\max} = \frac{C - M_0 - B \times K}{b_W}`}
             summary="把总显存 C 扣掉工作区 M_0 和全部 B 条请求的状态（B×K），剩下多少字节留给模型权重，再除以每个参数占几字节 b_W，就是能塞下的最大参数量！"
             liveStrip={<span className="mono">{`(${revCapGB} − 2.15 − ${rev.kvAllGB.toFixed(2)}) GB ÷ ${revBw} B = ${rev.nMaxB.toFixed(2)}B`}</span>}
-          />
+          >
+            <FormulaDetailFold title="每个符号含义与 4090 反推算例" tag="符号 + 算例" tone="#7ab3f8" defaultOpen={false}>
+              <div className="formula-subgrid">
+                <div className="formula-subcard"><div className="formula-subcard-title" style={{ color: '#eab354' }}>C − M_0 − B×K（权重预算）</div><code>24 GB</code> 显卡扣 <code>2 GiB (2.15 GB)</code> 工作区和 4 条 8K KV（<code>4.83 GB</code>），还剩 <code>17.02 GB</code> 装权重。</div>
+                <div className="formula-subcard"><div className="formula-subcard-title" style={{ color: '#7ab3f8' }}>b_W（每参数字节数）</div>BF16 占 <code>2 B</code> → <code>17.02 ÷ 2 = 8.51B</code> 参数；若量化到 4-bit（<code>0.5 B</code>），同样显存可装大 4 倍的参数。</div>
+              </div>
+            </FormulaDetailFold>
+          </FormulaStepCard>
         </div>
       </MathDeepDive>
 
@@ -240,7 +476,7 @@ export default function CapacityConcurrencyStep({ onJumpChapter }) {
 
         <div style={{ marginTop: 14 }}>
           <button type="button" className="ctrl-btn primary" onClick={() => onJumpChapter?.('ch3')}>
-            接着看第 3 章：加上时间轴与排队（规划中） <ArrowRight size={14} />
+            接着看第 3 章：加上时间轴与排队 <ArrowRight size={14} />
           </button>
         </div>
       </MathDeepDive>

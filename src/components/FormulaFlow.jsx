@@ -40,12 +40,14 @@ export function FormulaStepCard({
 
 export function FormulaDetailFold({
   title,
+  label,
   tag,
   tone = '#b497f8',
   defaultOpen = false,
   children,
 }) {
   const [open, setOpen] = useState(defaultOpen);
+  const resolvedTitle = title ?? label;
 
   return (
     <div className={`formula-fold ${open ? 'is-open' : ''}`} style={{ '--fold-tone': tone }}>
@@ -57,7 +59,7 @@ export function FormulaDetailFold({
       >
         <span className="formula-fold-toggle-left">
           {tag && <span className="formula-fold-tag mono">{tag}</span>}
-          <span className="formula-fold-title">{title}</span>
+          <span className="formula-fold-title">{resolvedTitle}</span>
         </span>
         <span className="formula-fold-action">
           <span>{open ? '收起' : '展开'}</span>
@@ -70,19 +72,31 @@ export function FormulaDetailFold({
   );
 }
 
-export function FormulaBridge({ from, to, children }) {
+export function FormulaBridge({
+  from,
+  to,
+  fromLabel,
+  toLabel,
+  reason,
+  tone,
+  children,
+}) {
+  const resolvedFrom = from ?? fromLabel;
+  const resolvedTo = to ?? toLabel;
+  const resolvedBody = children ?? reason;
+
   return (
-    <div className="formula-bridge">
+    <div className="formula-bridge" style={tone ? { '--bridge-tone': tone } : undefined}>
       <div className="formula-bridge-stem" />
       <div className="formula-bridge-box">
-        {(from || to) && (
+        {(resolvedFrom || resolvedTo) && (
           <div className="formula-bridge-tags">
-            {from && <span className="formula-bridge-from">{from}</span>}
-            {from && to && <span className="formula-bridge-arrow" aria-hidden="true">→</span>}
-            {to && <span className="formula-bridge-to">{to}</span>}
+            {resolvedFrom && <span className="formula-bridge-from">{resolvedFrom}</span>}
+            {resolvedFrom && resolvedTo && <span className="formula-bridge-arrow" aria-hidden="true">→</span>}
+            {resolvedTo && <span className="formula-bridge-to">{resolvedTo}</span>}
           </div>
         )}
-        <div className="formula-bridge-text">{children}</div>
+        <div className="formula-bridge-text">{resolvedBody}</div>
       </div>
       <div className="formula-bridge-stem-end">
         <span className="formula-bridge-stem" />

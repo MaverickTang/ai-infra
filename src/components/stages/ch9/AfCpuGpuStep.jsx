@@ -28,12 +28,7 @@ export default function AfCpuGpuStep() {
   const padB = 38;
   const W = 740 - padL - padR;
   const H = 228 - padT - padB;
-  const maxY = Math.max(25, ...pts.map((p) => Math.max(p.cpu, p.gpu)));
   const sx = (mv) => padL + (Math.log10(mv) / Math.log10(1024)) * W;
-  const sy = (ms) => padT + H - (ms / maxY) * H;
-
-  const cpuPath = pts.map((p, i) => `${i === 0 ? 'M' : 'L'}${sx(p.m).toFixed(1)},${sy(Math.min(maxY, p.cpu)).toFixed(1)}`).join(' ');
-  const gpuPath = pts.map((p, i) => `${i === 0 ? 'M' : 'L'}${sx(p.m).toFixed(1)},${sy(Math.min(maxY, p.gpu)).toFixed(1)}`).join(' ');
 
   // Compute y-cap log or linear cleanly (for AVX-512 at m=1024 cpu is huge, so cap Y to keep curve legible!)
   const yCap = cpuKernel === 'amx' ? 28 : 40;
@@ -45,18 +40,12 @@ export default function AfCpuGpuStep() {
     <div className="stage-stack">
       <Ch9FormulaLadder activeStage={2} />
 
-      <div className="amdahl-intro-grid">
-        <div className="amdahl-intro-card">
-          <strong style={{ color: '#52d1a0' }}>① 为什么引入 AF 分离 / CPU 就地算？</strong>
-          MoE 大模型专家权重太大（<code>Qwen3-235B</code> 占 470 GB），只好放进主存。与其每次通过慢吞吞的 PCIe 搬 <code>288 MiB</code> 权重给 GPU，不如把仅 <code>16 KiB</code> 的输入发给 CPU 就地算完！
-        </div>
-        <div className="amdahl-intro-card">
-          <strong style={{ color: '#eab354' }}>② 什么时候 CPU 赢，什么时候 GPU 赢？</strong>
-          每个专家只来 <strong>1 个 token</strong> 时，CPU 只需 <strong>1.46 ms</strong>（比 GPU 搬权重快 <strong>8.5×</strong>！）；但 token 变多后，GPU 搬一次权重能给所有行复用，过了拐点（<code>AVX-512: m=72</code>，<code>AMX: m=689</code>）GPU 就反超。
-        </div>
-        <div className="amdahl-intro-card">
-          <strong style={{ color: '#d4735e' }}>③ 同一批 64 token 为什么读取差 16 倍？</strong>
-          分散到 128 个专家要读 <strong>4.5 GiB（22.0 ms）</strong>，集中到 8 个热点专家只读 <strong>288 MiB（1.37 ms）</strong>——算力一模一样（<code>19.3 GFLOPs</code>），内存带宽差整整一个数量级！
+      <div className="step-lead" style={{ '--lead-tone': '#52d1a0' }}>
+        <p>
+          MoE 大模型专家权重太大（<code>Qwen3-235B</code> 占 470 GB）只能放进 CPU 主存；如果每个专家只分到 1 个 token，与其走 PCIe 搬 <code>288 MiB</code> 权重给 GPU，不如只送 <code>16 KiB</code> 激活让 CPU 就地算完（快 <strong>8.5×</strong>）。等 token 复用超过拐点（<code>AVX-512: m=72</code>、<code>AMX: m=689</code>），GPU 搬一次权重摊薄给所有行才反超。
+        </p>
+        <div className="step-lead-meta">
+          <span>术语速记：<code>AVX-512</code> 是 CPU 宽向量指令集（一次算 512 位）；<code>AMX</code>（Advanced Matrix Extensions）是 CPU 内置矩阵乘加速单元；<code>NUMA</code>（非统一内存访问）指跨 CPU 插槽读内存更慢。</span>
         </div>
       </div>
 
@@ -170,7 +159,6 @@ export default function AfCpuGpuStep() {
             <div className="vlm-kpi-val" style={{ color: '#f2efe9' }}>{`${cur.mIsoCpu.toFixed(1)} tok`}</div>
           </div>
         </div>
-        <div style={{ display: 'none' }}>{cpuPath}{gpuPath}</div>
       </div>
 
       {/* Lab B: 512 Dispatches Spread Gap */}
@@ -221,7 +209,7 @@ T_G(m) &= \alpha + \frac{W_e}{B_L} + \max\left(\frac{2mP_e}{C_G},\ \frac{W_e}{B_
               <span>{`当前 m=${m}（8 专家合计）：CPU ${cur.tCpuMs.toFixed(2)} ms vs GPU ${cur.tGpuMs.toFixed(2)} ms`}</span>
             }
           >
-            <FormulaDetailFold label="两个“容易混”的拐点有何区别？">
+            <FormulaDetailFold title="两个“容易混”的拐点有何区别？">
               <ul>
                 <li><strong>内部等时点</strong>（<code>m = C_C / B_D</code>）：只看 CPU 自己何时从等内存变成等算力（AVX-512 为 <code>8.2</code>，AMX 为 <code>96.8</code>）。</li>
                 <li><strong>跨设备交点</strong>（<code>m* = 72</code> 或 <code>689</code>）：比较完整 CPU 路径与“先搬权重给 GPU”两条路径。过了内部等时点 CPU 虽然算力受限，但仍比搬权重快，直到累计计算差超过那笔搬运费！</li>
@@ -239,9 +227,19 @@ T_G(m) &= \alpha + \frac{W_e}{B_L} + \max\left(\frac{2mP_e}{C_G},\ \frac{W_e}{B_
             title="随机路由下的活跃专家数期望"
             tone="#eab354"
             shapeTex={String.raw`E[U] \le E`}
-            tex={String.raw`\mathbb{E}[U] = E\left[1 - \left(1 - \frac{K}{E}\right)^M\right]`}
+            tex={String.raw`\begin{aligned}
+\mathbb{E}[U] &= E\left[1 - \left(1 - \frac{K}{E}\right)^M\right]
+\end{aligned}`}
             summary="64 个 token 各随机选 8 个专家时，平均踩到 125.9 / 128 个专家（几乎全读一遍！），继续扩 batch 才开始出现复用。"
-          />
+          >
+            <FormulaDetailFold title="算例直觉：为什么 64 token 几乎把专家全摸了一遍？" tag="概率拆解" tone="#eab354" defaultOpen={false}>
+              <ul>
+                <li>单个 token 没选中某个专家的概率是 <code>1 − K/E = 1 − 8/128 = 0.9375</code>。</li>
+                <li><code>M=64</code> 个 token 都没选中它的概率降到 <code>0.9375^64 ≈ 0.016</code>，所以被至少摸到一次的概率高达 <code>98.4%</code>。</li>
+                <li>乘以 <code>E=128</code> 得 <code>125.9</code> 个活跃专家——总算力不变，但主存权重读取量比极端集中（8 专家）暴涨 <strong>16×</strong>。</li>
+              </ul>
+            </FormulaDetailFold>
+          </FormulaStepCard>
         </div>
       </MathDeepDive>
     </div>

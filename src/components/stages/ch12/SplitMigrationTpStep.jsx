@@ -5,7 +5,7 @@ import {
   calcTpWifiSync,
 } from '../../../data/ch12Benchmarks.js';
 import MathDeepDive from '../../MathDeepDive.jsx';
-import { FormulaBridge, FormulaStepCard } from '../../FormulaFlow.jsx';
+import { FormulaBridge, FormulaDetailFold, FormulaStepCard } from '../../FormulaFlow.jsx';
 import Ch12FormulaLadder from './Ch12FormulaLadder.jsx';
 
 export default function SplitMigrationTpStep() {
@@ -34,19 +34,10 @@ export default function SplitMigrationTpStep() {
     <div className="stage-stack">
       <Ch12FormulaLadder activeStage={2} />
 
-      <div className="amdahl-intro-grid">
-        <div className="amdahl-intro-card">
-          <strong style={{ color: '#d4735e' }}>① 端侧先算特征为啥反慢 10 倍？</strong>
-          截图压缩后仅 <strong>0.8 MB（传 1.00s）</strong>；Qwen3-VL-4B 完整视觉特征（含 3 组 DeepStack）暴涨到 <strong>8.192 MB（传 10.24s）</strong>——慢链路上先算反而更惨！
-        </div>
-        <div className="amdahl-intro-card">
-          <strong style={{ color: '#52d1a0' }}>② 会话迁移几轮才回本？</strong>
-          64 MiB 走 <code>80 Mbit/s</code> + <code>1s</code> 恢复 = <strong>7.71 s</strong>。每轮快 <code>0.4 s</code>，要到第 <strong>20 轮</strong>才开始赚；恢复多花 1 秒，回本推迟到第 <strong>22 轮</strong>！
-        </div>
-        <div className="amdahl-intro-card">
-          <strong style={{ color: '#eab354' }}>③ 跨 Wi-Fi 跑 TP=2 有多惨？</strong>
-          36 层模型每 token 触发 <strong>144 次</strong>同步启动：NVLink（<code>2 μs</code>）仅 <strong>0.288 ms</strong>；换成 Wi-Fi（<code>134 μs</code>）飙升到 <strong>19.3 ms</strong>（是 4090/PRO 6000 读取下界的 2 倍+）！
-        </div>
+      <div className="step-lead" style={{ '--lead-tone': '#52d1a0' }}>
+        <p>
+          想把计算留在端侧省流量，先查特征有没有膨胀：<code>Qwen3-VL-4B</code> 的完整视觉特征高达 <strong>8.192 MB</strong>，是压缩原图（0.8 MB）的 <strong>10×</strong>，慢网上先算反而更惨。而把会话迁到更快的设备需要 <strong>20 轮</strong>才能赚回传输与恢复成本；跨 Wi-Fi 强行跑 <code>TP=2</code> 更会撞上每 token 144 次同步启动的延迟墙。
+        </p>
       </div>
 
       {/* Lab A: Encoder Split Comparison */}
@@ -79,9 +70,31 @@ export default function SplitMigrationTpStep() {
               {linkMode === 'wan' ? `${(enc.txGapMs / 1000).toFixed(2)} s` : `${enc.txGapMs.toFixed(2)} ms`}
             </div>
           </div>
-          <div className="vlm-kpi">
-            <div className="vlm-kpi-label">TP=2 (144 次启动)</div>
-            <div className="vlm-kpi-val" style={{ color: '#b497f8', fontSize: '0.88rem' }}>{`${tpNv.totalMs.toFixed(2)} vs ${tpWifi.totalMs.toFixed(1)} ms`}</div>
+        </div>
+
+        <div
+          style={{
+            marginTop: 14,
+            paddingTop: 12,
+            borderTop: '1px solid rgba(255,255,255,0.08)',
+          }}
+        >
+          <div className="mono panel-kicker" style={{ marginBottom: 8 }}>
+            独立基准对照 · 跨 Wi-Fi 跑 TP=2 张量并行同步墙（36 层 × 每 token 144 次启动 · 与上方 WAN / CX-7 切换无关）
+          </div>
+          <div className="vlm-kpi-grid">
+            <div className="vlm-kpi">
+              <div className="vlm-kpi-label">机内 NVLink (α = 2 μs)</div>
+              <div className="vlm-kpi-val" style={{ color: '#52d1a0' }}>{`${tpNv.totalMs.toFixed(2)} ms / tok`}</div>
+            </div>
+            <div className="vlm-kpi">
+              <div className="vlm-kpi-label">跨 Wi-Fi (α = 134 μs)</div>
+              <div className="vlm-kpi-val" style={{ color: '#d4735e' }}>{`${tpWifi.totalMs.toFixed(1)} ms / tok`}</div>
+            </div>
+            <div className="vlm-kpi">
+              <div className="vlm-kpi-label">同步启动开销倍率</div>
+              <div className="vlm-kpi-val" style={{ color: '#b497f8' }}>{`${Math.round(tpWifi.totalMs / tpNv.totalMs)}×`}</div>
+            </div>
           </div>
         </div>
       </div>
@@ -137,9 +150,19 @@ export default function SplitMigrationTpStep() {
             title="视觉编码放置判据"
             tone="#d4735e"
             shapeTex={String.raw`\Delta T < 0 \Rightarrow \text{端侧}`}
-            tex={String.raw`\Delta T = T_{E,l} - T_{E,r} + T_x + \frac{S_E - S_I}{B_u}`}
+            tex={String.raw`\begin{aligned}
+\Delta T &= T_{E,l} - T_{E,r} + T_x + \frac{S_E - S_I}{B_u}
+\end{aligned}`}
             summary="慢网下先比数据量（8.192 vs 0.8 MB），快网（50 GB/s）下字节差仅 0.15 ms，再比算力和排队！"
-          />
+          >
+            <FormulaDetailFold title="四个项分别代表端侧编码相比远端的加减账" tag="切分拆解" tone="#d4735e" defaultOpen={false}>
+              <ul>
+                <li><code>T<sub>E,l</sub> − T<sub>E,r</sub></code>：端侧编码器耗时减去远端编码器耗时（通常是正数，因为手机算力更弱）。</li>
+                <li><code>T<sub>x</sub></code>：端侧切分与打包特征的额外软件开销。</li>
+                <li><code>(S<sub>E</sub> − S<sub>I</sub>) / B<sub>u</sub></code>：传特征（8.192 MB）比传压缩图（0.8 MB）多花在网上的时间——一旦特征更大且网速慢，这一项就主导全局。</li>
+              </ul>
+            </FormulaDetailFold>
+          </FormulaStepCard>
           <FormulaBridge>
             如果干脆把整份会话迁到更快的设备，就要用后续轮次省下的时间慢慢填平一次性迁移开销。
           </FormulaBridge>
@@ -149,9 +172,16 @@ export default function SplitMigrationTpStep() {
             title="迁移净收益与回本轮数"
             tone="#52d1a0"
             shapeTex={String.raw`N^* = \lceil M / \Delta t \rceil`}
-            tex={String.raw`G(N) = N\Delta t - M, \qquad T_{\mathrm{start}} = 36 \times 2 \times 2\alpha = 144\alpha`}
+            tex={String.raw`\begin{aligned}
+G(N) &= N\Delta t - M \\
+T_{\mathrm{start}} &= 36 \times 2 \times 2\alpha = 144\alpha
+\end{aligned}`}
             summary="迁移只在切换时付一次 M；而张量并行每生成一个 token 都要重复 144 次同步启动！"
-          />
+          >
+            <FormulaDetailFold title="为什么 TP=2 是 36 × 2 × 2 = 144 次启动？" tag="同步频次" tone="#52d1a0" defaultOpen={false}>
+              <p>36 层 Transformer，每层有 Attention 和 FFN 两个子块各需 <code>1</code> 次跨卡 AllReduce，每次双向/环形同步记 <code>2</code> 次启动延迟 <code>α</code>。在 Wi-Fi 下单次 <code>134 μs</code> 累计成 <code>19.3 ms/tok</code>，还没开始算权重就已经把时间烧光了。</p>
+            </FormulaDetailFold>
+          </FormulaStepCard>
         </div>
       </MathDeepDive>
     </div>

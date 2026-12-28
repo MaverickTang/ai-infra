@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { OVERLAP_SCENARIOS } from '../../../data/ch7Benchmarks.js';
 import MathDeepDive from '../../MathDeepDive.jsx';
-import { FormulaStepCard } from '../../FormulaFlow.jsx';
+import { FormulaDetailFold, FormulaStepCard } from '../../FormulaFlow.jsx';
 import Ch7FormulaLadder from './Ch7FormulaLadder.jsx';
 
 export default function OverlapOrderingStep() {
@@ -21,18 +21,14 @@ export default function OverlapOrderingStep() {
     <div className="stage-stack">
       <Ch7FormulaLadder activeStage={4} />
 
-      <div className="amdahl-intro-grid">
-        <div className="amdahl-intro-card">
-          <strong style={{ color: '#52d1a0' }}>① 好网络怎么把通信变成“0 毫秒”？</strong>
-          反向算到最后 3 ms（<code>t_ready = 17 ms</code>）就提前把梯度扔进网络！只要通信 <code>1.3 ms</code> 在 20 ms 前跑完，端到端耗时<strong>纹丝不动 22.0 ms</strong>！
-        </div>
-        <div className="amdahl-intro-card">
-          <strong style={{ color: '#eab354' }}>② 别用一把全局锁绑死无关传输！</strong>
-          只有“数据 A → 标志 B”需要 Release-Acquire 保序；跟它毫无关系的预取块 C 走独立通道紧跟 A 发，<strong>省下等待往返与阻塞的时间</strong>！
-        </div>
-        <div className="amdahl-intro-card">
-          <strong style={{ color: '#d4735e' }}>③ 网卡 256 KiB 缓存几台机器就爆？</strong>
-          本机 16 进程时，传统 RoCE 两两状态 <code>8,224×N</code>，<strong>只连 23 个节点就爆 SRAM</strong>（每包多 +1,000 ns）；华为 UB 共享状态可撑到 <strong>2,428 个节点（105×）</strong>！
+      <div className="step-lead" style={{ '--lead-tone': '#52d1a0' }}>
+        <p>
+          好网络不仅要快，还要能<strong>把通信藏进反向计算背后</strong>：只要分桶提前在 <code>17 ms</code> 发射且 <code>1.3 ms</code> 内跑完，总步长纹丝不动 <strong>22.0 ms</strong>；同时只对真正有依赖的“数据 A → 标志 B”做 Release-Acquire 保序，放开无关的预取块 C 避免全局锁阻塞。
+        </p>
+        <div className="step-lead-meta">
+          <span>
+            口径说明（为何本节是 <strong>A = 16</strong> 而第 6 章是 <code>A = 8</code>？）：第 6 章假设每台 8 卡主机跑 <code>A = 8</code> 个进程（1 卡 1 进程）；本节压力测试改用更高的进程密度 <code>A = 16</code>（例如每卡 2 个工作进程/通信 Rank），两两建链状态随 <code>A²</code> 剧增，导致 RoCE 仅连 <strong>23 个节点</strong>就爆 256 KiB 网卡 SRAM（UB 仍可撑到 <strong>2,428 个节点</strong>）。
+          </span>
         </div>
       </div>
 
@@ -114,6 +110,109 @@ export default function OverlapOrderingStep() {
             精确依赖解耦 (Release-Acquire)
           </button>
         </div>
+
+        <div className="svg-wrap wide-scroll" style={{ marginTop: 8, marginBottom: 10 }}>
+          <svg
+            viewBox="0 0 740 148"
+            width="100%"
+            role="img"
+            aria-label="A 到 B 依赖与独立预取块 C 的保序时序对比图"
+          >
+            <defs>
+              <marker id="ch7-ord-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#7ab3f8" />
+              </marker>
+              <marker id="ch7-ord-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#52d1a0" />
+              </marker>
+              <marker id="ch7-ord-red" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#d4735e" />
+              </marker>
+            </defs>
+
+            {/* Swimlane backgrounds */}
+            <rect x="150" y="22" width="568" height="36" rx="5" fill="rgba(255,255,255,0.025)" stroke="rgba(255,255,255,0.06)" />
+            <rect x="150" y="78" width="568" height="36" rx="5" fill="rgba(255,255,255,0.025)" stroke="rgba(255,255,255,0.06)" />
+
+            {/* Lane labels */}
+            <text x="140" y="38" textAnchor="end" fill="#f2efe9" fontSize="10.2" fontWeight="600" fontFamily="var(--mono)">主通道</text>
+            <text x="140" y="51" textAnchor="end" fill="#8c8a85" fontSize="9" fontFamily="var(--mono)">(数据 A → 标志 B)</text>
+            <text x="140" y="94" textAnchor="end" fill="#f2efe9" fontSize="10.2" fontWeight="600" fontFamily="var(--mono)">独立预取通道</text>
+            <text x="140" y="107" textAnchor="end" fill="#8c8a85" fontSize="9" fontFamily="var(--mono)">(无关块 C)</text>
+
+            {/* Block A (same in both modes) */}
+            <rect x="162" y="27" width="106" height="26" rx="4" fill="rgba(122,179,248,0.34)" stroke="#7ab3f8" strokeWidth="1.3" />
+            <text x="215" y="43.5" textAnchor="middle" fill="#f2efe9" fontSize="9.8" fontWeight="600" fontFamily="var(--mono)">写数据 A</text>
+
+            {/* Dependency A -> B */}
+            <line x1="268" y1="40" x2="288" y2="40" stroke="#7ab3f8" strokeWidth="1.5" markerEnd="url(#ch7-ord-blue)" />
+
+            {/* Block B */}
+            <rect
+              x="290"
+              y="27"
+              width="148"
+              height="26"
+              rx="4"
+              fill={relaxed ? 'rgba(180,151,248,0.30)' : 'rgba(234,179,84,0.28)'}
+              stroke={relaxed ? '#b497f8' : '#eab354'}
+              strokeWidth="1.3"
+            />
+            <text x="364" y="43.5" textAnchor="middle" fill="#f2efe9" fontSize="9.5" fontFamily="var(--mono)">标志 B（含确认往返）</text>
+
+            {!relaxed ? (
+              <g>
+                {/* Global Fence barrier */}
+                <line x1="278" y1="14" x2="278" y2="122" stroke="#d4735e" strokeWidth="2.4" strokeDasharray="4 2" />
+                <rect x="216" y="4" width="124" height="16" rx="4" fill="rgba(212,115,94,0.22)" stroke="#d4735e" strokeWidth="1" />
+                <text x="278" y="15" textAnchor="middle" fill="#f09b78" fontSize="8.8" fontWeight="600" fontFamily="var(--mono)">Global Fence 阻塞墙</text>
+
+                {/* Wait release guide from end of B to start of C */}
+                <line x1="438" y1="53" x2="438" y2="83" stroke="#eab354" strokeWidth="1.3" strokeDasharray="3 3" />
+
+                {/* Idle wasted wait zone */}
+                <rect x="282" y="83" width="152" height="26" rx="4" fill="rgba(212,115,94,0.10)" stroke="rgba(212,115,94,0.45)" strokeWidth="1" strokeDasharray="3 3" />
+                <line x1="290" y1="96" x2="426" y2="96" stroke="#d4735e" strokeWidth="1.3" strokeDasharray="4 3" markerStart="url(#ch7-ord-red)" markerEnd="url(#ch7-ord-red)" />
+                <text x="358" y="127" textAnchor="middle" fill="#f09b78" fontSize="9" fontFamily="var(--mono)">浪费确认往返 · 最长拖慢 102 μs</text>
+
+                {/* Delayed Block C */}
+                <rect x="440" y="83" width="144" height="26" rx="4" fill="rgba(212,115,94,0.34)" stroke="#d4735e" strokeWidth="1.3" />
+                <text x="512" y="99.5" textAnchor="middle" fill="#f2efe9" fontSize="9.5" fontFamily="var(--mono)">预取块 C（被迫延后）</text>
+
+                {/* Total span marker */}
+                <line x1="584" y1="18" x2="584" y2="118" stroke="rgba(212,115,94,0.45)" strokeWidth="1" strokeDasharray="3 3" />
+                <text x="650" y="99.5" textAnchor="middle" fill="#d4735e" fontSize="9.2" fontFamily="var(--mono)">无关 C 被连坐阻塞</text>
+              </g>
+            ) : (
+              <g>
+                {/* Narrow Release-Acquire constraint strictly between A and B */}
+                <line x1="278" y1="20" x2="278" y2="62" stroke="#b497f8" strokeWidth="1.6" strokeDasharray="3 2" />
+                <rect x="234" y="4" width="88" height="16" rx="4" fill="rgba(180,151,248,0.18)" stroke="#b497f8" strokeWidth="1" />
+                <text x="278" y="15" textAnchor="middle" fill="#d7c7fc" fontSize="8.5" fontWeight="600" fontFamily="var(--mono)">仅约束 A→B</text>
+
+                {/* Free launch arrow from A directly to C */}
+                <path d="M 268 48 C 276 70, 278 96, 288 96" fill="none" stroke="#52d1a0" strokeWidth="1.6" strokeDasharray="3 2" markerEnd="url(#ch7-ord-green)" />
+
+                {/* Concurrent Block C */}
+                <rect x="290" y="83" width="148" height="26" rx="4" fill="rgba(82,209,160,0.34)" stroke="#52d1a0" strokeWidth="1.4" />
+                <text x="364" y="99.5" textAnchor="middle" fill="#f2efe9" fontSize="9.5" fontWeight="600" fontFamily="var(--mono)">预取块 C（并发发射）</text>
+
+                {/* Saved tail ghost outline */}
+                <rect x="444" y="83" width="140" height="26" rx="4" fill="rgba(82,209,160,0.06)" stroke="rgba(82,209,160,0.45)" strokeWidth="1" strokeDasharray="4 3" />
+                <text x="514" y="99.5" textAnchor="middle" fill="#63d48c" fontSize="9.2" fontFamily="var(--mono)">省下 B 的等待往返</text>
+
+                <text x="650" y="99.5" textAnchor="middle" fill="#63d48c" fontSize="9.2" fontFamily="var(--mono)">零多余等待</text>
+                <text x="364" y="127" textAnchor="middle" fill="#52d1a0" fontSize="9" fontFamily="var(--mono)">与 B 并行重叠 · 零多余等待</text>
+              </g>
+            )}
+
+            {/* Time axis */}
+            <line x1="150" y1="134" x2="706" y2="134" stroke="rgba(255,255,255,0.22)" strokeWidth="1" />
+            <text x="714" y="137" fill="#8c8a85" fontSize="9" fontFamily="var(--mono)">t</text>
+            <text x="150" y="145" fill="#8c8a85" fontSize="8.2" fontFamily="var(--mono)">示意时序（同比例因果对比）</text>
+          </svg>
+        </div>
+
         <p style={{ margin: '0 0 12px', fontSize: '0.82rem', color: 'var(--ink-muted)' }}>
           {relaxed
             ? '只约束 A→B 可见性；独立的预取块 C 走另一条通道紧跟 A 立即发出，不再干等 B 的确认往返！'
@@ -144,10 +243,34 @@ export default function OverlapOrderingStep() {
             title="反向计算与通信重叠公式"
             tone="#52d1a0"
             shapeTex={String.raw`\text{藏住就不花时间}`}
-            tex={String.raw`T_{\mathrm{step}} = \max(20,\; t_{\mathrm{ready}} + T_n) + 2`}
+            tex={String.raw`\begin{aligned}
+T_{\mathrm{step}} &= \max(20,\; t_{\mathrm{ready}} + T_n) + 2
+\end{aligned}`}
             summary="只要 t_ready + T_n ≤ 20 ms，通信就被计算 100% 掩盖；一旦慢卡迟到或网络拥塞让它冲破 20 ms，多出来的每一毫秒都直接砸在总步长上。"
             liveStrip={<span className="mono">{`当前：max(20, ${sc.tReady} + ${sc.tComm}) + 2 = ${totalMs.toFixed(1)} ms`}</span>}
-          />
+          >
+            <FormulaDetailFold title="逐符号拆解：max 怎么衡量“通信藏没藏住”？" tag="重叠判据" tone="#52d1a0" defaultOpen={false}>
+              <div className="formula-subgrid">
+                <div className="formula-subcard">
+                  <div className="formula-subcard-title" style={{ color: '#7ab3f8' }}>20 ms（前向 + 反向计算轨）</div>
+                  模型必须算完所有层才能更新权重，这是计算轨的硬底线。
+                </div>
+                <div className="formula-subcard">
+                  <div className="formula-subcard-title" style={{ color: '#52d1a0' }}>t_ready + T_n（通信轨完成时刻）</div>
+                  <code>t_ready</code> 是第一桶梯度算好并提前发出的时刻（分桶越早越好），<code>T_n</code> 是网络归约耗时；两者相加即通信轨落地的时刻。
+                </div>
+                <div className="formula-subcard">
+                  <div className="formula-subcard-title" style={{ color: '#eab354' }}>max(·) 与 + 2（优化器步）</div>
+                  优化器必须等<strong>计算和通信两条轨都完工</strong>才能启动（所以取 <code>max</code>），自身固定花 <code>2 ms</code>。
+                </div>
+              </div>
+              <p>
+                <strong>当前工况代入（{sc.name}）：</strong>
+                通信落地 = <code>{sc.tReady} + {sc.tComm} = {(sc.tReady + sc.tComm).toFixed(1)} ms</code>；
+                对比计算轨 <code>20.0 ms</code>，暴露尾巴 = <strong>{exposedMs.toFixed(1)} ms</strong>；总步长 = <code>{syncEnd.toFixed(1)} + 2 = {totalMs.toFixed(1)} ms</code>。
+              </p>
+            </FormulaDetailFold>
+          </FormulaStepCard>
         </div>
       </MathDeepDive>
     </div>

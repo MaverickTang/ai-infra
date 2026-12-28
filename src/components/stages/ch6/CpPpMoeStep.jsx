@@ -5,8 +5,11 @@ import {
   calcPpBubble,
 } from '../../../data/ch6Benchmarks.js';
 import MathDeepDive from '../../MathDeepDive.jsx';
-import { FormulaBridge, FormulaStepCard } from '../../FormulaFlow.jsx';
+import { FormulaBridge, FormulaDetailFold, FormulaStepCard } from '../../FormulaFlow.jsx';
 import Ch6FormulaLadder from './Ch6FormulaLadder.jsx';
+
+// Deterministic fixed permutation of 128 experts so lit cells expand monotonically as m grows
+const EXPERT_ORDER = Array.from({ length: 128 }, (_, i) => (i * 37 + 19) % 128);
 
 export default function CpPpMoeStep() {
   const [cpMode, setCpMode] = useState('contiguous');
@@ -21,23 +24,29 @@ export default function CpPpMoeStep() {
   const blocks = [1, 2, 3, 4, 5, 6, 7, 8];
   const gpu0Set = new Set(cp.gpu0);
 
+  // PP Bubble staircase chart geometry
+  const shownB = Math.min(ppB, 10);
+  const totalCols = ppQ + shownB - 1;
+  const ppGx = 38;
+  const ppGy = 28;
+  const ppGw = 310;
+  const ppGh = 112;
+  const cellW = ppGw / totalCols;
+  const cellH = ppGh / ppQ;
+
+  // MoE 128-expert deterministic heatmap
+  const litCount = Math.round(moe.expected);
+  const litSet = new Set(EXPERT_ORDER.slice(0, litCount));
+  const litColor = moe.pct > 60 ? '#eab354' : '#52d1a0';
+
   return (
     <div className="stage-stack">
       <Ch6FormulaLadder activeStage={3} />
 
-      <div className="amdahl-intro-grid">
-        <div className="amdahl-intro-card">
-          <strong style={{ color: '#7ab3f8' }}>① CP 因果掩码为什么会“一卡累死一卡摸鱼”？</strong>
-          因为前文不能偷看后文，第 1 块只算 1 格，第 8 块要算 8 格！顺序对半切是 <strong>10 vs 26（失衡 2.6×）</strong>；<strong>Zig-Zag 首尾配对</strong>瞬间变成 <strong>18 : 18</strong>！
-        </div>
-        <div className="amdahl-intro-card">
-          <strong style={{ color: '#b497f8' }}>② PP 流水线为什么要有气泡？</strong>
-          流水线刚启动和收尾时总有卡空等。<code>q=4</code> 级流水配 <code>b=4</code> 微批次只有 <strong>57.1%</strong> 利用率；微批次扩到 <code>16</code> 就升到 <strong>84.2%</strong>！
-        </div>
-        <div className="amdahl-intro-card">
-          <strong style={{ color: '#52d1a0' }}>③ 只要 16 个 Token 就摸遍 64% 专家？</strong>
-          真的！在 128 选 8 的 MoE 里，哪怕只有 <code>m=16</code> 个 Token，期望命中的不重复专家也高达 <strong>82.4 个</strong>；<code>m=64</code> 时达到 <strong>125.9 个</strong>，逼着我们用大 EP 拆开专家！
-        </div>
+      <div className="step-lead" style={{ '--lead-tone': '#b497f8' }}>
+        <p>
+          把 TP 锁在单机高速域后，往外扩展会接连撞上三件事：<strong>CP 因果掩码</strong>让顺序切分变成 <strong>10 vs 26</strong>（必须用 Zig-Zag 首尾配平到 <strong>18:18</strong>）；<strong>PP 流水线</strong>在启动/排空时有气泡（微批次从 4 扩到 16，利用率从 <strong>57.1% → 84.2%</strong>）；而 128 选 8 的 <strong>MoE</strong> 只要来 <code>m=64</code> 个 Token 就能摸遍 <strong>125.9 个专家</strong>，逼着用 EP 把专家拆开。
+        </p>
       </div>
 
       {/* Lab A: CP 8x8 Causal Lower-Triangle Grid */}
@@ -112,6 +121,86 @@ export default function CpPpMoeStep() {
                 <span style={{ color: '#d4735e' }}>{`气泡 ${pp.bubblePct.toFixed(1)}%`}</span>
               </div>
             </div>
+
+            <div className="svg-wrap" style={{ marginTop: 10 }}>
+              <svg
+                viewBox="0 0 360 178"
+                role="img"
+                aria-label={`PP 流水线阶梯气泡时空图：${ppQ} 级流水，微批 ${ppB} 个，气泡占比 ${pp.bubblePct.toFixed(1)}%`}
+                style={{ width: '100%', height: 'auto', display: 'block' }}
+              >
+                <rect x="4" y="4" width="352" height="170" rx="6" fill="#0f0f11" stroke="rgba(255,255,255,0.09)" />
+                <text x="14" y="19" fill="#a19f9a" fontSize="9.2" fontFamily="var(--mono)">
+                  {`PP 流水线时空图（${ppQ} 级 × ${shownB} 微批）`}
+                </text>
+                {ppB > 10 && (
+                  <text x="346" y="19" textAnchor="end" fill="#eab354" fontSize="8.2" fontFamily="var(--mono)">
+                    {`前 10/${ppB} 微批`}
+                  </text>
+                )}
+
+                {Array.from({ length: ppQ }).map((_, s) => (
+                  <g key={`pp-row-${s}`}>
+                    <text
+                      x={ppGx - 6}
+                      y={ppGy + s * cellH + cellH / 2 + 3}
+                      textAnchor="end"
+                      fill="#a19f9a"
+                      fontSize="8.2"
+                      fontFamily="var(--mono)"
+                    >
+                      {`S${s}`}
+                    </text>
+                    {Array.from({ length: totalCols }).map((__, t) => {
+                      const active = t >= s && t < s + shownB;
+                      const mb = t - s + 1;
+                      const cx = ppGx + t * cellW + 1;
+                      const cy = ppGy + s * cellH + 1;
+                      const cw = Math.max(2, cellW - 2);
+                      const ch = Math.max(2, cellH - 2);
+                      return (
+                        <g key={`pp-c-${s}-${t}`}>
+                          <rect
+                            x={cx}
+                            y={cy}
+                            width={cw}
+                            height={ch}
+                            rx="2"
+                            fill={active ? '#52d1a0' : 'rgba(212,115,94,0.10)'}
+                            fillOpacity={active ? 0.88 : 1}
+                            stroke={active ? '#0f0f11' : 'rgba(212,115,94,0.48)'}
+                            strokeWidth={active ? 0.8 : 0.9}
+                            strokeDasharray={active ? undefined : '2 2'}
+                          />
+                          {active && cw >= 16 && ch >= 12 && (
+                            <text
+                              x={cx + cw / 2}
+                              y={cy + ch / 2 + 3}
+                              textAnchor="middle"
+                              fill="#0b0b0c"
+                              fontSize="8"
+                              fontWeight="700"
+                              fontFamily="var(--mono)"
+                            >
+                              {mb}
+                            </text>
+                          )}
+                        </g>
+                      );
+                    })}
+                  </g>
+                ))}
+
+                <rect x="86" y="147" width="8" height="7" rx="1" fill="#52d1a0" />
+                <text x="98" y="153.5" fill="#a19f9a" fontSize="7.8" fontFamily="var(--mono)">干活 (b 微批)</text>
+                <rect x="190" y="147" width="8" height="7" rx="1" fill="rgba(212,115,94,0.14)" stroke="rgba(212,115,94,0.55)" strokeDasharray="2 1" />
+                <text x="202" y="153.5" fill="#d4735e" fontSize="7.8" fontFamily="var(--mono)">{`气泡 (每行 ${ppQ - 1} 拍)`}</text>
+
+                <text x="180" y="168" textAnchor="middle" fill="#f2efe9" fontSize="8.6" fontFamily="var(--mono)">
+                  {`总拍 q+b−1 = ${ppQ + ppB - 1} · 气泡 ${pp.bubblePct.toFixed(1)}%`}
+                </text>
+              </svg>
+            </div>
           </div>
 
           <div>
@@ -132,6 +221,44 @@ export default function CpPpMoeStep() {
                 {`${moe.expected.toFixed(1)} / 128 (${moe.pct.toFixed(1)}%)`}
               </div>
             </div>
+
+            <div className="svg-wrap" style={{ marginTop: 10 }}>
+              <svg
+                viewBox="0 0 340 156"
+                role="img"
+                aria-label={`128 个专家激活热力格：已命中约 ${litCount} 个（${moe.pct.toFixed(1)}%）`}
+                style={{ width: '100%', height: 'auto', display: 'block' }}
+              >
+                <rect x="4" y="4" width="332" height="148" rx="6" fill="#0f0f11" stroke="rgba(255,255,255,0.09)" />
+                <text x="170" y="20" textAnchor="middle" fill={litColor} fontSize="9.4" fontWeight="600" fontFamily="var(--mono)">
+                  {`已命中 ≈ ${litCount} / 128 专家 (${moe.pct.toFixed(1)}%)`}
+                </text>
+
+                {Array.from({ length: 128 }).map((_, idx) => {
+                  const col = idx % 16;
+                  const row = Math.floor(idx / 16);
+                  const isLit = litSet.has(idx);
+                  return (
+                    <rect
+                      key={`exp-${idx}`}
+                      x={16 + col * 19.4}
+                      y={30 + row * 12.8}
+                      width="16"
+                      height="9.8"
+                      rx="2"
+                      fill={isLit ? litColor : 'rgba(255,255,255,0.08)'}
+                      fillOpacity={isLit ? 0.9 : 1}
+                    />
+                  );
+                })}
+
+                <rect x="26" y="138" width="9" height="7" rx="1" fill={litColor} />
+                <text x="39" y="144.5" fill="#a19f9a" fontSize="7.8" fontFamily="var(--mono)">{`已激活 (${litCount})`}</text>
+                <rect x="128" y="138" width="9" height="7" rx="1" fill="rgba(255,255,255,0.12)" />
+                <text x="141" y="144.5" fill="#6c6a66" fontSize="7.8" fontFamily="var(--mono)">{`未命中 (${128 - litCount})`}</text>
+                <text x="318" y="144.5" textAnchor="end" fill="#6c6a66" fontSize="7.4" fontFamily="var(--mono)">均匀路由近似</text>
+              </svg>
+            </div>
           </div>
         </div>
       </div>
@@ -148,26 +275,65 @@ export default function CpPpMoeStep() {
             title="PP 流水线有效利用率与气泡占比"
             tone="#b497f8"
             shapeTex={String.raw`\text{无量纲比例}`}
-            tex={String.raw`\eta_{\mathrm{PP}} = \frac{b}{q + b - 1}, \quad \mathrm{Bubble} = \frac{q - 1}{q + b - 1}`}
+            tex={String.raw`\begin{aligned}
+\eta_{\mathrm{PP}} &= \frac{b}{q + b - 1} \\
+\mathrm{Bubble} &= \frac{q - 1}{q + b - 1}
+\end{aligned}`}
             summary="b 个微批次真正干活，(q−1) 拍耗在启动与排空。增大 b 就能把气泡占比迅速压下去。"
             liveStrip={<span className="mono">{`q=${ppQ}, b=${ppB} → 有效 ${pp.utilPct.toFixed(1)}% / 气泡 ${pp.bubblePct.toFixed(1)}%`}</span>}
-          />
+          >
+            <FormulaDetailFold title="逐符号拆解 + 当前滑块代入验算" tag="流水线气泡" tone="#b497f8" defaultOpen={false}>
+              <div className="formula-subgrid">
+                <div className="formula-subcard">
+                  <div className="formula-subcard-title" style={{ color: '#b497f8' }}>q（流水线级数）与 b（微批次数）</div>
+                  模型按层切成 <code>q</code> 段放在不同卡上；一个大 Batch 再切成 <code>b</code> 个微批次依次灌入流水线。
+                </div>
+                <div className="formula-subcard">
+                  <div className="formula-subcard-title" style={{ color: '#52d1a0' }}>分母 q + b − 1 的几何意义</div>
+                  第 1 个微批次走完 <code>q</code> 级要 <code>q</code> 拍，后面 <code>b−1</code> 个微批次每拍吐出 1 个，总耗时 <code>q + b − 1</code> 拍，其中任意一卡真正干活只有 <code>b</code> 拍，空转气泡共 <code>q−1</code> 拍。
+                </div>
+              </div>
+              <p>
+                <strong>当前代入（q={ppQ}, b={ppB}）：</strong>
+                总拍数 = <code>{ppQ} + {ppB} − 1 = {ppQ + ppB - 1}</code> 拍；有效利用率 η = <code>{ppB} ÷ {ppQ + ppB - 1} = {pp.utilPct.toFixed(1)}%</code>；气泡占比 = <code>{ppQ - 1} ÷ {ppQ + ppB - 1} = {pp.bubblePct.toFixed(1)}%</code>。
+              </p>
+            </FormulaDetailFold>
+          </FormulaStepCard>
           <FormulaBridge
-            fromLabel="看清流水线切层"
-            toLabel="再看 MoE 按专家切分（EP）的必然性"
-            reason="就算单 Token 只选 8 个专家，批里只要来几十个 Token 就几乎把 128 个专家全摸一遍！"
-            tone="#52d1a0"
-          />
+            from="看清流水线切层"
+            to="再看 MoE 按专家切分（EP）的必然性"
+          >
+            就算单 Token 只选 8 个专家，批里只要来几十个 Token 就几乎把 128 个专家全摸一遍！
+          </FormulaBridge>
           <FormulaStepCard
             step={2}
             total={2}
             title="批次内不重复激活专家期望"
             tone="#52d1a0"
             shapeTex={String.raw`\text{128 选 8}`}
-            tex={String.raw`\mathbb{E}[E_{\mathrm{active}}(m)] = E\!\left[1 - \left(1 - \frac{k}{E}\right)^m\right]`}
+            tex={String.raw`\begin{aligned}
+\mathbb{E}[E_{\mathrm{active}}(m)] &= E\!\left[1 - \left(1 - \frac{k}{E}\right)^m\right]
+\end{aligned}`}
             summary="单个专家被 1 个 Token 跳过的概率是 1−k/E，连着被 m 个 Token 都跳过是它的 m 次方；用 1 减掉就是至少命中 1 次的概率。"
             liveStrip={<span className="mono">{`m=${moeM} → 命中 ${moe.expected.toFixed(1)} 个专家（读 ${moe.pct.toFixed(1)}% 专家权重）`}</span>}
-          />
+          >
+            <FormulaDetailFold title="逐符号拆解 + 为什么 m=16 就摸遍一大半专家？" tag="概率连乘" tone="#52d1a0" defaultOpen={false}>
+              <div className="formula-subgrid">
+                <div className="formula-subcard">
+                  <div className="formula-subcard-title" style={{ color: '#52d1a0' }}>E, k, m（专家总数、每词选几个、批内词数）</div>
+                  这里 <code>E = 128</code> 个专家、每 Token 路由选 <code>k = 8</code> 个，当前批次共有 <code>m = {moeM}</code> 个 Token（按均匀独立路由近似）。
+                </div>
+                <div className="formula-subcard">
+                  <div className="formula-subcard-title" style={{ color: '#eab354' }}>(1 − k/E)^m 与外层 1 − (·)</div>
+                  <code>1 − k/E = 120/128 = 0.9375</code> 是单个专家被 1 个 Token 漏掉的概率；连乘 <code>m</code> 次表示整个批次都没叫到它；用 <code>1</code> 减去它再乘总数 <code>E</code>，即期望被激活的不重复专家数。
+                </div>
+              </div>
+              <p>
+                <strong>当前代入（m={moeM}）：</strong>
+                单个专家全程不被叫到的概率 = <code>0.9375^{moeM} = {(Math.pow(1 - 8 / 128, moeM) * 100).toFixed(2)}%</code>；因此期望命中 <code>128 × (1 − 0.9375^{moeM}) = {moe.expected.toFixed(1)}</code> 个专家（占 <strong>{moe.pct.toFixed(1)}%</strong>）。
+              </p>
+            </FormulaDetailFold>
+          </FormulaStepCard>
         </div>
       </MathDeepDive>
     </div>

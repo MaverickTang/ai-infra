@@ -6,7 +6,7 @@ import {
   calcHostJitter,
 } from '../../../data/ch10Benchmarks.js';
 import MathDeepDive from '../../MathDeepDive.jsx';
-import { FormulaBridge, FormulaStepCard } from '../../FormulaFlow.jsx';
+import { FormulaBridge, FormulaDetailFold, FormulaStepCard } from '../../FormulaFlow.jsx';
 import Ch10FormulaLadder from './Ch10FormulaLadder.jsx';
 
 const TAU_SAMPLES = [200, 300, 500, 700, 900, 1200, 1500, 1800, 2400, 3000];
@@ -35,28 +35,185 @@ export default function CheckpointStragglerStep() {
   const pathSave = pts.map((p, i) => `${i === 0 ? 'M' : 'L'}${sx(p.tauSec).toFixed(1)},${sy(p.savePct).toFixed(1)}`).join(' ');
   const pathRedo = pts.map((p, i) => `${i === 0 ? 'M' : 'L'}${sx(p.tauSec).toFixed(1)},${sy(p.redoPct).toFixed(1)}`).join(' ');
 
+  // Async checkpoint upload race timeline SVG (0 -> 60 s)
+  const rPadL = 128;
+  const rPadR = 26;
+  const rW = 740 - rPadL - rPadR;
+  const rx = (t) => rPadL + (t / 60) * rW;
+  const failX = rx(50);
+
   return (
     <div className="stage-stack">
       <Ch10FormulaLadder activeStage={4} />
 
-      <div className="amdahl-intro-grid">
-        <div className="amdahl-intro-card">
-          <strong style={{ color: '#b497f8' }}>① 为什么异步保存返回了还是丢进度？</strong>
-          前台复制只要 <code>0.5 s</code>，但只有<strong>后台上传并提交元数据</strong>后快照才生效！<code>7 GB/s</code> 遇到 50s 故障只能回滚到 20s（重做 <strong>30 s</strong>）；<code>20 GB/s</code> 只需重做 <strong>10 s</strong>。
-        </div>
-        <div className="amdahl-intro-card">
-          <strong style={{ color: '#eab354' }}>② 1024 卡多久存一次档最省？</strong>
-          每卡 337 天挂一次，千卡每 <strong>7.9 小时</strong>必挂！代入 Young-Daly 得 <strong>τ* = 965 s（约 16 分钟）</strong>，总附加损失压低至 <strong>3.8%</strong>。
-        </div>
-        <div className="amdahl-intro-card">
-          <strong style={{ color: '#d4735e' }}>③ 万分之一的主机抖动有多可怕？</strong>
-          只要一个 rank 迟到全组都得干等！<code>p=10^-4</code> 在 512 卡只有 <strong>4.99%</strong> 同步受影响，到 <strong>8192 卡飙升到 55.9%</strong>——绑核与核隔离直接拉回 5–10% 吞吐！
+      <div className="step-lead" style={{ '--lead-tone': '#b497f8' }}>
+        <p>
+          千卡集群连跑数周，故障与抖动不是例外而是日常：异步保存返回了不代表已经提交元数据，上传慢时仍可能白丢 <strong>30 秒进度</strong>；1024 卡平均每 <strong>7.9 小时</strong>挂一次，最优存档周期 <strong>τ* = 965 s</strong>；而单卡仅万分之一（<code>10<sup>-4</sup></code>）的主机抖动，在 8192 卡同步屏障上也会放大成 <strong>55.9%</strong> 步数受影响。
+        </p>
+        <div className="step-lead-meta">
+          <span>概念速记：表中的 <code>E[max]−μ (倍 σ)</code> 意思是“N 张独立随机抖动的卡里，最慢那张卡平均比平均值慢几个标准差”（卡越多，极值尾巴拉得越长）。这里的 Young-Daly 在第 7 章硬件 <code>MTBF</code> 故障率基础上，额外叠加了训练特有的 <code>λ_spike</code>（损失尖峰回滚率）。</span>
         </div>
       </div>
 
       {/* Lab A: Async Checkpoint Upload Race & Young-Daly U-Curve */}
       <div className="panel-box">
         <div className="mono panel-kicker">实验 A · 异步快照提交竞速（50 s 故障 · 前台均仅停 1 s） & Young-Daly 保存周期曲线</div>
+
+        <div className="svg-wrap wide-scroll" style={{ marginTop: 6, marginBottom: 10 }}>
+          <svg viewBox="0 0 740 148" width="100%" role="img" aria-label="异步Checkpoint上传赛跑时间轴（0到60秒，50秒故障点）">
+            <g fontSize="9" fontFamily="var(--mono)">
+              <rect x={rPadL} y="6" width="10" height="8" rx="2" fill="#7ab3f8" fillOpacity="0.8" />
+              <text x={rPadL + 14} y="13" fill="#a19f9a">上传中</text>
+              <circle cx={rPadL + 72} cy="10" r="3.5" fill="#52d1a0" />
+              <text x={rPadL + 80} y="13" fill="#a19f9a">元数据提交完成</text>
+              <rect x={failX - 42} y="3" width="84" height="15" rx="4" fill="rgba(212,115,94,0.16)" stroke="#d4735e" strokeWidth="1" />
+              <text x={failX} y="13.5" textAnchor="middle" fill="#d4735e" fontWeight="700">50 s 故障点</text>
+            </g>
+
+            {[0, 10, 20, 30, 40, 50, 60].map((sec) => (
+              <g key={sec}>
+                <line
+                  x1={rx(sec)}
+                  y1={sec === 50 ? 19 : 24}
+                  x2={rx(sec)}
+                  y2="131"
+                  stroke={sec === 50 ? '#d4735e' : 'rgba(255,255,255,0.06)'}
+                  strokeWidth={sec === 50 ? 2 : 1}
+                  strokeDasharray={sec === 50 ? '5 3' : undefined}
+                />
+                <text
+                  x={rx(sec)}
+                  y="144"
+                  textAnchor="middle"
+                  fill={sec === 50 ? '#d4735e' : '#8c8a85'}
+                  fontSize="9"
+                  fontFamily="var(--mono)"
+                  fontWeight={sec === 50 ? '700' : '400'}
+                >
+                  {`${sec}s`}
+                </text>
+              </g>
+            ))}
+
+            {ASYNC_CKPT_SCENARIOS.map((sc, idx) => {
+              const laneY = idx === 0 ? 48 : 98;
+              const barY = laneY - 12;
+              const up1Start = sc.commit1 - sc.uploadS;
+              const up2Start = sc.commit2 - sc.uploadS;
+              const bar1W = rx(sc.commit1) - rx(up1Start);
+              const bar2W = rx(sc.commit2) - rx(up2Start);
+              const missed = sc.commit2 > sc.failAt;
+              const brkX1 = rx(sc.restoreAt);
+              const brkX2 = rx(sc.failAt);
+              const brkY = laneY + 8;
+
+              return (
+                <g key={sc.id}>
+                  <text x="14" y={laneY - 3} fill={sc.color} fontSize="9.8" fontFamily="var(--mono)" fontWeight="700">
+                    {sc.label}
+                  </text>
+                  <text x="14" y={laneY + 9} fill="#8c8a85" fontSize="8.6" fontFamily="var(--mono)">
+                    {`上传 ${sc.uploadS}s · 回滚 ${sc.restoreAt}s`}
+                  </text>
+
+                  <line x1={rPadL} y1={laneY} x2={rx(60)} y2={laneY} stroke="rgba(255,255,255,0.14)" strokeWidth="1.2" />
+
+                  {/* Snapshot #1 */}
+                  <rect
+                    x={rx(up1Start)}
+                    y={barY}
+                    width={bar1W}
+                    height="12"
+                    rx="3"
+                    fill={missed ? '#7ab3f8' : '#52d1a0'}
+                    fillOpacity="0.32"
+                    stroke={missed ? '#7ab3f8' : '#52d1a0'}
+                    strokeWidth="1"
+                  />
+                  <text
+                    x={rx(up1Start) + bar1W / 2}
+                    y={barY + 9}
+                    textAnchor="middle"
+                    fill="#eceae5"
+                    fontSize="8"
+                    fontFamily="var(--mono)"
+                  >
+                    {bar1W >= 78 ? `上传#1 (${sc.uploadS}s)` : '上传#1'}
+                  </text>
+                  <circle cx={rx(sc.commit1)} cy={laneY} r="3.8" fill="#52d1a0" stroke="#0b0b0c" strokeWidth="1" />
+                  <text x={rx(sc.commit1)} y={barY - 4} textAnchor="middle" fill="#52d1a0" fontSize="8.2" fontFamily="var(--mono)">
+                    {`${sc.commit1}s`}
+                  </text>
+
+                  {/* Snapshot #2 */}
+                  <rect
+                    x={rx(up2Start)}
+                    y={barY}
+                    width={bar2W}
+                    height="12"
+                    rx="3"
+                    fill={missed ? '#d4735e' : '#52d1a0'}
+                    fillOpacity={missed ? 0.28 : 0.45}
+                    stroke={missed ? '#d4735e' : '#52d1a0'}
+                    strokeWidth="1.2"
+                    strokeDasharray={missed ? '3 2' : undefined}
+                  />
+                  <text
+                    x={rx(up2Start) + bar2W / 2}
+                    y={barY + 9}
+                    textAnchor="middle"
+                    fill="#eceae5"
+                    fontSize="8"
+                    fontFamily="var(--mono)"
+                  >
+                    {bar2W >= 96 ? '上传#2 (跨故障线)' : '上传#2'}
+                  </text>
+                  <circle
+                    cx={rx(sc.commit2)}
+                    cy={laneY}
+                    r="3.8"
+                    fill={missed ? '#0b0b0c' : '#52d1a0'}
+                    stroke={missed ? '#d4735e' : '#0b0b0c'}
+                    strokeWidth={missed ? 1.5 : 1}
+                  />
+                  <text
+                    x={missed ? rx(sc.commit2) : rx(sc.commit2) + 2}
+                    y={barY - 4}
+                    textAnchor={missed ? 'middle' : 'end'}
+                    fill={missed ? '#d4735e' : '#52d1a0'}
+                    fontSize="8.2"
+                    fontFamily="var(--mono)"
+                    fontWeight="700"
+                  >
+                    {missed ? `${sc.commit2}s ✗` : `${sc.commit2}s ✓`}
+                  </text>
+
+                  {/* Rollback redo bracket */}
+                  <path
+                    d={`M${brkX1},${brkY} L${brkX1},${brkY + 5} L${brkX2},${brkY + 5} L${brkX2},${brkY}`}
+                    fill="none"
+                    stroke={sc.color}
+                    strokeWidth="1.6"
+                  />
+                  <text
+                    x={(brkX1 + brkX2) / 2}
+                    y={brkY + 15.5}
+                    textAnchor="middle"
+                    fill={sc.color}
+                    fontSize="9"
+                    fontFamily="var(--mono)"
+                    fontWeight="700"
+                  >
+                    {missed ? `白丢重做 ${sc.redoS} s` : `仅重做 ${sc.redoS} s`}
+                  </text>
+                </g>
+              );
+            })}
+
+            <line x1={rPadL} y1="131" x2={rx(60)} y2="131" stroke="rgba(255,255,255,0.16)" />
+          </svg>
+        </div>
+
         <div className="ch4-bar-list">
           {ASYNC_CKPT_SCENARIOS.map((sc) => (
             <div key={sc.id} className="ch4-bar-row">
@@ -178,9 +335,20 @@ export default function CheckpointStragglerStep() {
             title="含损失尖峰回滚的 Young-Daly 周期"
             tone="#52d1a0"
             shapeTex={String.raw`\tau^* = 965\text{ s}`}
-            tex={String.raw`L(\tau) = \frac{c}{\tau} + (\lambda_{\mathrm{hw}} + \lambda_{\mathrm{spike}})\left(\frac{\tau}{2} + r\right), \quad \tau^* = \sqrt{\frac{2c}{\lambda_{\mathrm{hw}} + \lambda_{\mathrm{spike}}}}`}
+            tex={String.raw`\begin{aligned}
+L(\tau) &= \frac{c}{\tau} + (\lambda_{\mathrm{hw}} + \lambda_{\mathrm{spike}})\left(\frac{\tau}{2} + r\right) \\
+\tau^* &= \sqrt{\frac{2c}{\lambda_{\mathrm{hw}} + \lambda_{\mathrm{spike}}}}
+\end{aligned}`}
             summary="存得太勤浪费带宽 (c/τ)，存得太稀故障丢太多 (λτ/2)，对 τ 求导令两项相等就是最省时间点。"
-          />
+          >
+            <FormulaDetailFold title="第 7 章 vs 本章：多了哪一项故障源？" tag="跨章衔接" tone="#52d1a0" defaultOpen={false}>
+              <ul>
+                <li>第 7 章只计硬件故障率 <code>λ_hw = N / MTBF</code>（每卡独立掉线）。</li>
+                <li>本章训练系统额外加上 <code>λ_spike</code>（出现 loss 尖峰或 NaN 被迫手动回滚到旧快照的频率），两者都是“打断训练并重算 <code>τ/2</code> 进度”，直接相加即可。</li>
+                <li><code>c</code> 是单次保存的等效停顿成本，<code>r</code> 是重启恢复耗时（不随 <code>τ</code> 变化，求导后消掉）。</li>
+              </ul>
+            </FormulaDetailFold>
+          </FormulaStepCard>
           <FormulaBridge>
             除了把作业打断的硬故障，哪怕单卡万分之一的短暂迟到，也会在千卡同步屏障上被指数放大。
           </FormulaBridge>
@@ -190,9 +358,16 @@ export default function CheckpointStragglerStep() {
             title="同步组至少一卡迟到概率"
             tone="#d4735e"
             shapeTex={String.raw`8192\text{卡}\to 55.9\%`}
-            tex={String.raw`P(\text{有人迟到}) = 1 - (1 - p)^N, \quad p \le 1 - 0.99^{1/N}`}
+            tex={String.raw`\begin{aligned}
+P(\text{有人迟到}) &= 1 - (1 - p)^N \\
+p &\le 1 - 0.99^{1/N}
+\end{aligned}`}
             summary="卡数扩大 16 倍（512→8192），要保持同样的 1% 稳定性，允许的单卡抖动率 p 必须同步压小 16 倍！"
-          />
+          >
+            <FormulaDetailFold title="为什么同步训练会被“最慢那 1 张卡”卡死？" tag="极值直觉" tone="#d4735e" defaultOpen={false}>
+              <p>每步 AllReduce 都要等全部 <code>N</code> 张卡到齐。单卡准时率是 <code>1 − p</code>，N 张独立卡<strong>全部准时</strong>的概率是 <code>(1 − p)<sup>N</sup></code>；只要有一张被 OS 后台抖动拖慢，全组 8191 张卡都得原地干等。</p>
+            </FormulaDetailFold>
+          </FormulaStepCard>
         </div>
       </MathDeepDive>
     </div>

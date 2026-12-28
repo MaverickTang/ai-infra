@@ -6,7 +6,7 @@ import {
   RTX_PRO_6000_EFFICIENCY,
 } from '../../../data/ch8Benchmarks.js';
 import MathDeepDive from '../../MathDeepDive.jsx';
-import { FormulaStepCard } from '../../FormulaFlow.jsx';
+import { FormulaDetailFold, FormulaStepCard } from '../../FormulaFlow.jsx';
 import Ch8FormulaLadder from './Ch8FormulaLadder.jsx';
 
 export default function GoodputFinaleStep({ onJumpChapter }) {
@@ -16,47 +16,41 @@ export default function GoodputFinaleStep({ onJumpChapter }) {
   const timeLimit = 7;
 
   // 2D Feasible Region SVG (x: 0 -> 21 GiB, y: 0 -> 17 s)
-  const padL = 56;
-  const padR = 26;
-  const padT = 26;
-  const padB = 40;
+  const svgH = 248;
+  const padL = 62;
+  const padR = 28;
+  const padT = 28;
+  const padB = 50;
   const W = 740 - padL - padR;
-  const H = 228 - padT - padB;
+  const H = svgH - padT - padB;
   const maxMem = 21;
   const maxTime = 17;
   const sx = (m) => padL + (m / maxMem) * W;
   const sy = (t) => padT + H - (t / maxTime) * H;
+  const xTicks = [0, 3, 6, 9, 12, 15, 18, 21];
+  const yTicks = [0, 4, 7, 10, 14, 17];
 
   const getLabelOffset = (id) => {
     if (scenario === 'out16') {
-      if (id === 'B') return { dx: -8, dy: 18, anchor: 'middle' };
-      if (id === 'D') return { dx: 12, dy: -10, anchor: 'start' };
+      if (id === 'B') return { dx: 0, dy: -11, anchor: 'middle' };
+      if (id === 'D') return { dx: 11, dy: -10, anchor: 'start' };
       if (id === 'C') return { dx: 0, dy: -11, anchor: 'middle' };
       return { dx: -10, dy: -11, anchor: 'end' };
     }
     if (id === 'A') return { dx: -10, dy: -11, anchor: 'end' };
     if (id === 'C') return { dx: 0, dy: 18, anchor: 'middle' };
     if (id === 'B') return { dx: 0, dy: -11, anchor: 'middle' };
-    return { dx: 12, dy: 4, anchor: 'start' };
+    return { dx: 0, dy: -11, anchor: 'middle' };
   };
 
   return (
     <div className="stage-stack">
       <Ch8FormulaLadder activeStage={5} />
 
-      <div className="amdahl-intro-grid">
-        <div className="amdahl-intro-card">
-          <strong style={{ color: '#d4735e' }}>① 到达率从 4 涨到 16/s 为啥更糟？</strong>
-          完成吞吐几乎卡死（<code>2.33 → 2.38</code>），多来的请求全堵在队列超时——<strong>有效吞吐 Goodput 暴跌 41%</strong>（<code>1.02 → 0.60</code>），单合格能耗暴涨 <strong>+66%</strong>！
-        </div>
-        <div className="amdahl-intro-card">
-          <strong style={{ color: '#52d1a0' }}>② 12 GiB × 7s 平面图上谁能活下来？</strong>
-          A 爆显存、B/C 超时，唯有 <strong>D（共享前缀 + DFlash 推测）</strong>同时落在左下阴影可行域（<strong>9.02 GiB, 4.56 s</strong>），每合格结果仅耗 <code>0.285 GPU·s</code>！
-        </div>
-        <div className="amdahl-intro-card">
-          <strong style={{ color: '#eab354' }}>③ 条件一变冠军就换人！</strong>
-          如果内存砍到 <code>6 GiB</code>，D 反而装不下（B 又超时，无解！）；如果输出缩到 <code>16 tok</code>，D 只比 B 快 <code>0.08 s</code>！
-        </div>
+      <div className="step-lead" style={{ '--lead-tone': '#d4735e' }}>
+        <p>
+          最后用<strong>有效吞吐（Goodput）</strong>给整套优化拍板：到达率从 4 涨到 16 req/s 时，完成吞吐几乎不动（<code>2.33 → 2.38</code>），但队列超时让有效吞吐<strong>暴跌 41%</strong>（单合格能耗 +66%）；在 <strong>12 GiB × 7 s</strong> 二维可行域里，唯有 <strong>方案 D（共享前缀 + DFlash 推测）</strong>稳稳落地（<strong>9.02 GiB, 4.56 s</strong>）——不过条件一变（如内存缩水到 6 GiB 或输出缩到 16 tok），最优解也随之改写。
+        </p>
       </div>
 
       {/* Lab A: Goodput Collapse */}
@@ -98,17 +92,52 @@ export default function GoodputFinaleStep({ onJumpChapter }) {
         </div>
 
         <div className="svg-wrap wide-scroll" style={{ marginTop: 10 }}>
-          <svg viewBox="0 0 740 228" width="100%" role="img" aria-label="四种配置相对于显存与时限上限的二维可行域图">
+          <svg viewBox="0 0 740 248" width="100%" role="img" aria-label="四种配置相对于显存与时限上限的二维可行域图">
+            {/* Faint X gridlines */}
+            {xTicks.map((m) => (
+              <g key={`x-${m}`}>
+                {m > 0 ? (
+                  <line x1={sx(m)} y1={padT} x2={sx(m)} y2={sy(0)} stroke="rgba(255,255,255,0.06)" />
+                ) : null}
+                <line x1={sx(m)} y1={sy(0)} x2={sx(m)} y2={sy(0) + 4} stroke="rgba(255,255,255,0.32)" />
+                <text x={sx(m)} y={sy(0) + 16} textAnchor="middle" fill="#8c8a85" fontSize="9.2" fontFamily="var(--mono)">
+                  {`${m}`}
+                </text>
+              </g>
+            ))}
+
+            {/* Faint Y gridlines */}
+            {yTicks.map((t) => (
+              <g key={`y-${t}`}>
+                {t > 0 && t !== timeLimit ? (
+                  <line x1={padL} y1={sy(t)} x2={740 - padR} y2={sy(t)} stroke="rgba(255,255,255,0.06)" />
+                ) : null}
+                <line x1={padL - 4} y1={sy(t)} x2={padL} y2={sy(t)} stroke={t === timeLimit ? '#d4735e' : 'rgba(255,255,255,0.32)'} />
+                <text
+                  x={padL - 8}
+                  y={sy(t) + 3.5}
+                  textAnchor="end"
+                  fill={t === timeLimit ? '#d4735e' : '#8c8a85'}
+                  fontSize="9.2"
+                  fontFamily="var(--mono)"
+                  fontWeight={t === timeLimit ? '600' : '400'}
+                >
+                  {`${t}`}
+                </text>
+              </g>
+            ))}
+
             {/* Feasible region shaded box */}
             <rect x={padL} y={sy(timeLimit)} width={sx(memLimit) - padL} height={sy(0) - sy(timeLimit)} fill="rgba(82,209,160,0.12)" stroke="none" />
             <text x={padL + 8} y={sy(0) - 8} fill="#52d1a0" fontSize="9.5" fontFamily="var(--mono)">可行域（达标）</text>
 
-            <line x1={padL} y1={padT} x2={padL} y2={228 - padB} stroke="rgba(255,255,255,0.28)" />
-            <line x1={padL} y1={228 - padB} x2={740 - padR} y2={228 - padB} stroke="rgba(255,255,255,0.28)" />
+            {/* Axes */}
+            <line x1={padL} y1={padT} x2={padL} y2={sy(0)} stroke="rgba(255,255,255,0.28)" />
+            <line x1={padL} y1={sy(0)} x2={740 - padR} y2={sy(0)} stroke="rgba(255,255,255,0.28)" />
 
             {/* Threshold lines */}
-            <line x1={sx(memLimit)} y1={padT} x2={sx(memLimit)} y2={228 - padB} stroke="#eab354" strokeDasharray="5 4" strokeWidth="1.5" />
-            <text x={sx(memLimit)} y={padT - 7} textAnchor="middle" fill="#eab354" fontSize="9.5" fontFamily="var(--mono)">{`显存上限 ${memLimit} GiB`}</text>
+            <line x1={sx(memLimit)} y1={padT} x2={sx(memLimit)} y2={sy(0)} stroke="#eab354" strokeDasharray="5 4" strokeWidth="1.5" />
+            <text x={sx(memLimit)} y={padT - 8} textAnchor="middle" fill="#eab354" fontSize="9.5" fontFamily="var(--mono)">{`显存上限 ${memLimit} GiB`}</text>
             <line x1={padL} y1={sy(timeLimit)} x2={740 - padR} y2={sy(timeLimit)} stroke="#d4735e" strokeDasharray="5 4" strokeWidth="1.5" />
             <text x={740 - padR - 4} y={sy(timeLimit) - 6} textAnchor="end" fill="#d4735e" fontSize="9.5" fontFamily="var(--mono)">时限 7.0 s</text>
 
@@ -135,7 +164,18 @@ export default function GoodputFinaleStep({ onJumpChapter }) {
               );
             })}
 
-            <text x={padL + W / 2} y={220} textAnchor="middle" fill="#a19f9a" fontSize="10">KV 及辅助缓冲区占用 (GiB) · 纵轴为总耗时 (s)</text>
+            {/* Axis titles */}
+            <text x={padL + W / 2} y={237} textAnchor="middle" fill="#a19f9a" fontSize="10">KV 及辅助缓冲区占用 (GiB)</text>
+            <text
+              x={18}
+              y={padT + H / 2}
+              textAnchor="middle"
+              fill="#a19f9a"
+              fontSize="10"
+              transform={`rotate(-90 18 ${padT + H / 2})`}
+            >
+              总耗时 (s)
+            </text>
           </svg>
         </div>
       </div>
@@ -148,9 +188,37 @@ export default function GoodputFinaleStep({ onJumpChapter }) {
             title="同时约束正确性与按期性的有效吞吐"
             tone="#d4735e"
             shapeTex={String.raw`\text{req/s}`}
-            tex={String.raw`R_{\mathrm{good}} = \frac{\sum_i Q_i \cdot D_i}{T_{\mathrm{obs}}}`}
+            tex={String.raw`\begin{aligned}
+R_{\mathrm{good}} &= \frac{\sum_i Q_i \cdot D_i}{T_{\mathrm{obs}}}
+\end{aligned}`}
             summary="Q_i=1 表示回答正确，D_i=1 表示按时返回。只要错一个或慢半拍，该请求贡献直接归零——它消耗的 GPU 电费却仍要计入分母成本！"
-          />
+            liveStrip={
+              <span className="mono">
+                {scenario === 'base'
+                  ? '基准 12 GiB × 7s：仅方案 D 达标（9.02 GiB, 4.56 s · 0.285 GPU·s/合格）'
+                  : scenario === 'mem6'
+                    ? '缩水 6 GiB × 7s：D 爆显存、B 超时 → 0 个方案可行！'
+                    : '短输出 12 GiB × 7s (16 tok)：B (2.45 s) 与 D (2.37 s) 均可，D 仅快 0.08 s'}
+              </span>
+            }
+          >
+            <FormulaDetailFold title="逐符号拆解 + 为什么过载时“跑得越多亏得越惨”？" tag="业务终极指标" tone="#d4735e" defaultOpen={false}>
+              <div className="formula-subgrid">
+                <div className="formula-subcard">
+                  <div className="formula-subcard-title" style={{ color: '#52d1a0' }}>Q_i（质量合格指示）与 D_i（时限达标指示）</div>
+                  两者都是 <code>0/1</code> 开关，中间用乘法 <code>·</code> 相连（等价逻辑“与”）：只有回答<strong>既正确（Q_i=1）又没超时（D_i=1）</strong>，分子才记 <code>+1</code>。
+                </div>
+                <div className="formula-subcard">
+                  <div className="formula-subcard-title" style={{ color: '#eab354' }}>Σ（求和）与 T_obs（观测窗口时长）</div>
+                  把观测窗口 <code>T_obs</code> 内所有“双达标”请求数相加，除以窗口总时长，单位为 <code>req/s</code>。
+                </div>
+              </div>
+              <p>
+                <strong>实测剪刀差对照：</strong>
+                <code>4 req/s → 16 req/s</code> 时，机器完成量从 <code>2.33</code> 微升到 <code>2.38 req/s</code>，但大量请求在队列里白等超时（<code>D_i = 0</code>），Goodput 反而从 <strong><code>1.02</code> 暴跌到 <code>0.60 req/s</code>（−41%）</strong>，单合格能耗从 <code>652 J</code> 飙升至 <strong><code>1,083.7 J</code>（+66%）</strong>！
+              </p>
+            </FormulaDetailFold>
+          </FormulaStepCard>
         </div>
       </MathDeepDive>
 
