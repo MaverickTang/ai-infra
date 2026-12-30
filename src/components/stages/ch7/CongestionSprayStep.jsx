@@ -41,7 +41,7 @@ export default function CongestionSprayStep() {
 
       {/* Lab A: Phase Alignment & PFC vs DCQCN */}
       <div className="panel-box">
-        <div className="mono panel-kicker">实验 A · 周期重叠队列爆炸 & N-to-1 Incast 缓冲账本</div>
+        <div className="mono panel-kicker">机制拆解 · 周期重叠队列爆炸 & N-to-1 Incast 缓冲账本</div>
         <div className="sub-toolbar">
           <button type="button" className={`seg-btn ${phaseAligned ? 'active' : ''}`} onClick={() => setPhaseAligned(true)}>
             相位对齐 (同时发 20 ms → 爆 1.0 GB!)
@@ -252,7 +252,7 @@ export default function CongestionSprayStep() {
 
       {/* Lab B: ECMP vs Packet Spraying */}
       <div className="panel-box">
-        <div className="mono panel-kicker">实验 B · ECMP 哈希碰撞 (28.3%) vs 多路径逐包喷洒 (8 MiB 消息)</div>
+        <div className="mono panel-kicker">机制拆解 · ECMP 哈希碰撞 (28.3%) vs 多路径逐包喷洒 (8 MiB 消息)</div>
         <div className="sub-toolbar">
           {[1, 2, 4, 8].map((p) => (
             <button key={p} type="button" className={`seg-btn ${paths === p ? 'active' : ''}`} onClick={() => setPaths(p)}>

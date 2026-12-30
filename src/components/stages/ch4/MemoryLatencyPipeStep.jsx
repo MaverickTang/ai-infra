@@ -29,20 +29,19 @@ export default function MemoryLatencyPipeStep() {
     <div className="stage-stack">
       <Ch4FormulaLadder activeStage={4} />
 
-      <div className="step-lead" style={{ '--lead-tone': '#7ab3f8' }}>
-        <p>
-          带宽暴涨 78% 却只快 4%，是因为每趟数据在路上还得飞 <strong>500 ns</strong>——并发在途包裹不够根本填不满管道，片上双缓冲槽位不够也会卡出 64-tick 气泡。下面按三关拆解：<strong>① 在途并发</strong> → <strong>② 异步槽位</strong> → <strong>③ 跨 SM 同步硬地板</strong>。
-        </p>
+      <div className="step-lead step-lead-compact" style={{ '--lead-tone': '#7ab3f8' }}>
         <div className="step-lead-meta">
-          <span><code>Little 定律</code>= 管道里必须同时飞着的字节数 = 带宽 × 延迟</span>
-          <span><code>TMEM（张量内存）</code>= Blackwell 新增 256 KiB 专用片上累加器空间</span>
-          <span><code>DMA</code>= 不占计算核的异步数据搬运引擎</span>
+          <span><code>Little 定律</code>= 管道在途字节数 = 带宽 × 往返延迟</span>
+          <span><code>DMA / TMA</code>= Direct Memory Access / Tensor Memory Accelerator（不占算力核的异步搬运引擎）</span>
+          <span><code>TMEM</code>= Tensor Memory（Blackwell 新增 256 KiB 片上累加器空间）</span>
+          <span><code>GDDR7 / DRAM</code>= 消费级显存 / 动态随机存取主存</span>
+          <span><code>GPC / DSMEM</code>= 图形处理簇 / 分布式共享内存</span>
         </div>
       </div>
 
       {/* Lab A: Little's Law RTX 4090 vs 5090 */}
       <div className="panel-box">
-        <div className="mono panel-kicker">实验 A · Little 定律：带宽涨了 77.8%，在途请求 N_o 不够就吃不满！</div>
+        <div className="mono panel-kicker">带宽填充 · Little 定律：带宽涨了 77.8%，在途请求 N_o 不够就吃不满！</div>
 
         <div className="ch4-stacked-wrap" style={{ marginBottom: 14 }}>
           <div className="mono" style={{ fontSize: '0.73rem', color: 'var(--ink-muted)', marginBottom: 5 }}>
@@ -124,7 +123,7 @@ export default function MemoryLatencyPipeStep() {
         <p style={{ margin: '0 0 10px', fontSize: '0.8rem', color: 'var(--ink-muted)', lineHeight: 1.55 }}>
           从「宏观并发填满管道」推进到「单 SM 片上槽位排班」：就算总在途量够了，如果共享内存里只有 2 个槽位，数据还在飞、旧槽还没腾出来，计算核照样得停机等气泡。
         </p>
-        <div className="mono panel-kicker">实验 B · 多槽异步预取甘特图（4 个数据块 · 发射 64 + 飞行 128 = 延迟 192 ticks）</div>
+        <div className="mono panel-kicker">隐藏延迟 · 多槽异步预取甘特图（4 个数据块 · 发射 64 + 飞行 128 = 延迟 192 ticks）</div>
 
         <div className="sub-toolbar">
           {[1, 2, 3, 4].map((s) => (
@@ -215,7 +214,7 @@ export default function MemoryLatencyPipeStep() {
         <p style={{ margin: '0 0 10px', fontSize: '0.8rem', color: 'var(--ink-muted)', lineHeight: 1.55 }}>
           走出单个 SM：当所有 188 个 SM 需要对齐进度时，跨芯片信号必须走物理连线，还会遇到测速时 L2 缓存骗人的常见陷阱。
         </p>
-        <div className="mono panel-kicker">实验 C · 跨 SM 同步延迟实测阶梯（RTX PRO 6000，188 个 SM）</div>
+        <div className="mono panel-kicker">实测阶梯 · 跨 SM 同步延迟对照（RTX PRO 6000，188 个 SM）</div>
         <div className="ch4-bar-list">
           {CROSS_SM_SYNC_LADDER.map((row) => (
             <div key={row.id} className="ch4-bar-row">
@@ -238,6 +237,60 @@ export default function MemoryLatencyPipeStep() {
           <span>
             现代 GPU 的 L2 Cache 高达 96 MB。如果循环测一个 32 MiB 权重层却一直复用同一块指针，Nsight Compute 会抓到 DRAM 真正读取只有 <strong>256 字节</strong>（全命中 L2 了！）。测真实带宽必须<strong>轮换大于 L2 的权重缓冲池</strong>。
           </span>
+        </div>
+        <div className="explain-grid">
+          <div className="explain-card tone-kv">
+            <h4 className="explain-card-title">用白话看懂：公路很宽为啥车流还是稀？</h4>
+            <div className="explain-card-body">
+              <p>
+                显存延迟 <strong>500 ns</strong> 好比一条固定 500 米长的跨江大桥，带宽 <strong>1,792 GB/s</strong> 好比桥面宽度。如果你一次只派 <strong>4,096</strong> 辆小货车（每辆 128 B）上桥，桥面只占了 59%，算力核心自然跑不出标称 1.78× 的加速。
+              </p>
+              <p>
+                片上槽位同理：在途包裹还没落地、旧箱子还没倒空，算力核只能停机发呆（红色气泡）。
+              </p>
+            </div>
+          </div>
+          <div className="explain-card tone-ok">
+            <h4 className="explain-card-title">4 块数据多槽异步流水对照表</h4>
+            <div className="data-table-wrap" style={{ marginTop: 4 }}>
+              <table className="data-table is-compact">
+                <thead>
+                  <tr>
+                    <th>配置</th>
+                    <th>总耗时</th>
+                    <th>气泡停机</th>
+                    <th>说明</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>1 槽（t_c=128）</td>
+                    <td className="mono">1,280 ticks</td>
+                    <td className="mono" style={{ color: '#d4735e' }}>576 ticks</td>
+                    <td>完全串行等数据</td>
+                  </tr>
+                  <tr>
+                    <td>2 槽双缓冲</td>
+                    <td className="mono">768 ticks</td>
+                    <td className="mono" style={{ color: '#eab354' }}>64 ticks</td>
+                    <td>槽位周转仍卡半拍</td>
+                  </tr>
+                  <tr>
+                    <td>3 槽三缓冲</td>
+                    <td className="mono" style={{ color: '#63d48c' }}>704 ticks</td>
+                    <td className="mono" style={{ color: '#63d48c' }}>0 ticks</td>
+                    <td>刚好实现零气泡</td>
+                  </tr>
+                  <tr>
+                    <td>算力翻倍 t_c=64</td>
+                    <td className="mono">4 槽才零气泡</td>
+                    <td className="mono">0 ticks</td>
+                    <td>核越快越需要更多槽</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -264,10 +317,22 @@ N_o &\ge \left\lceil \frac{R_{\mathrm{target}} \times L}{s} \right\rceil
               </span>
             }
           >
-            <FormulaDetailFold title="每个符号含义" tag="符号含义" tone="#7ab3f8" defaultOpen={false}>
-              <div className="formula-subgrid">
-                <div className="formula-subcard"><div className="formula-subcard-title" style={{ color: '#7ab3f8' }}>R_peak, L</div>显存峰值带宽（如 1,792 GB/s）与一次读请求往返延迟（约 500 ns）。</div>
-                <div className="formula-subcard"><div className="formula-subcard-title" style={{ color: '#52d1a0' }}>s, N_o</div>每次缓存行事务字节数（128 B）与全芯片同时飞行中的未完成请求数。</div>
+            <FormulaDetailFold title="每个符号与 ÷ / × 含义" tag="符号 + 运算" tone="#7ab3f8" defaultOpen={false}>
+              <div className="formula-breakdown">
+                <ul className="formula-sym-list">
+                  <li className="formula-sym-item">
+                    <span className="formula-sym-badge">R_peak × L</span>
+                    <span className="formula-sym-text"><strong>管道物理容量</strong>：5090 峰值 <code>1,792 GB/s × 500 ns = 896 KB</code>——这是桥面上必须时刻飞着的字节总量。</span>
+                  </li>
+                  <li className="formula-sym-item">
+                    <span className="formula-sym-badge">÷ s, ⌈·⌉</span>
+                    <span className="formula-sym-text"><strong>换算事务数</strong>：每次显存缓存行事务 <code>s = 128 B</code> → <code>896,000 ÷ 128 = 7,000</code> 个同时在途请求。</span>
+                  </li>
+                  <li className="formula-sym-item">
+                    <span className="formula-sym-badge">min(·)</span>
+                    <span className="formula-sym-text"><strong>实际吞吐上限</strong>：在途请求只有 4,096 时，<code>4,096 × 128 B ÷ 500 ns = 1,048.6 GB/s</code>，比 4090 仅高约 4%！</span>
+                  </li>
+                </ul>
               </div>
             </FormulaDetailFold>
           </FormulaStepCard>
@@ -295,10 +360,22 @@ N_{\mathrm{slots}} &\ge \left\lceil \frac{t_{\mathrm{latency}} + t_c}{\max(t_{\m
               </span>
             }
           >
-            <FormulaDetailFold title="为什么算力翻倍反而要更多缓冲槽？" tag="反直觉追问" tone="#52d1a0" defaultOpen={false}>
-              <div className="formula-subgrid">
-                <div className="formula-subcard"><div className="formula-subcard-title" style={{ color: '#eab354' }}>分子：单槽被锁死时长</div>槽位从发出 DMA 到计算核读完释放要占用 <code>192 + t_c</code> 个周期。</div>
-                <div className="formula-subcard"><div className="formula-subcard-title" style={{ color: '#52d1a0' }}>分母：发射/消化节拍</div><code>t_c</code> 变短到 <code>64</code> 后，每 64 周期就吐完 1 块，而显存飞行时间仍是 <code>192</code>，必须多留 <code>4</code> 个槽位排成接力队！</div>
+            <FormulaDetailFold title="每个符号含义与为何算力翻倍反要更多槽？" tag="符号 + 反直觉" tone="#52d1a0" defaultOpen={false}>
+              <div className="formula-breakdown">
+                <ul className="formula-sym-list">
+                  <li className="formula-sym-item">
+                    <span className="formula-sym-badge">t_lat + t_c</span>
+                    <span className="formula-sym-text"><strong>分子：单槽被锁死时长</strong>。一个槽位从发出 DMA（0）到到达（192）再到计算核读完释放（192 + t_c），全程不能被复用。</span>
+                  </li>
+                  <li className="formula-sym-item">
+                    <span className="formula-sym-badge">max(t_issue, t_c)</span>
+                    <span className="formula-sym-text"><strong>分母：稳态消化节拍</strong>。取发射间隔 <code>64</code> 与计算耗时 <code>t_c</code> 的较大值。</span>
+                  </li>
+                  <li className="formula-sym-item">
+                    <span className="formula-sym-badge">算力翻倍例子</span>
+                    <span className="formula-sym-text"><code>t_c=128</code> 时 <code>⌈(192+128)/128⌉ = 3</code> 槽；<code>t_c</code> 砍半到 <code>64</code> 后 <code>⌈(192+64)/64⌉ = 4</code> 槽，因为核吐太快而飞行时间仍是 192。</span>
+                  </li>
+                </ul>
               </div>
             </FormulaDetailFold>
           </FormulaStepCard>

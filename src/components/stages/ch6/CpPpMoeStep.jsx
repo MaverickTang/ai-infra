@@ -47,11 +47,26 @@ export default function CpPpMoeStep() {
         <p>
           把 TP 锁在单机高速域后，往外扩展会接连撞上三件事：<strong>CP 因果掩码</strong>让顺序切分变成 <strong>10 vs 26</strong>（必须用 Zig-Zag 首尾配平到 <strong>18:18</strong>）；<strong>PP 流水线</strong>在启动/排空时有气泡（微批次从 4 扩到 16，利用率从 <strong>57.1% → 84.2%</strong>）；而 128 选 8 的 <strong>MoE</strong> 只要来 <code>m=64</code> 个 Token 就能摸遍 <strong>125.9 个专家</strong>，逼着用 EP 把专家拆开。
         </p>
+        <div className="step-lead-meta">
+          <span><code>CP</code>（Context Parallelism，上下文并行）/ <code>PP</code>（Pipeline Parallelism，流水线并行）</span>
+          <span><code>EP</code>（Expert Parallelism，专家并行）/ <code>Zig-Zag</code>（首尾对称配平切分）</span>
+        </div>
+      </div>
+
+      <div className="explain-grid">
+        <div className="explain-card">
+          <strong style={{ color: '#b497f8' }}>底层原理：为何 CP、PP、EP 会各自长出失衡与气泡？</strong>
+          <p>因果掩码是下三角形，顺序切半会导致卡 0 只算开头轻三角（<code>10</code> 块）、卡 1 独扛末尾重梯形（<code>26</code> 块）；PP 串联多阶段时，首尾填充和排空期必然有显卡干等；而 MoE 的随机路由像撒豆子，哪怕只来 64 个 token 也会几乎踩遍全部 128 个专家。</p>
+        </div>
+        <div className="explain-card">
+          <strong style={{ color: '#52d1a0' }}>破局机制与工程代价</strong>
+          <p>CP 用 <strong>Zig-Zag 首尾配对</strong>把两张卡精准拉平到 <code>18:18</code>；PP 把大步切成更多微批 <code>b</code> 压薄气泡（代价是激活留存增加）；MoE 必须靠 EP 把专家拆到多卡并配负载均衡器，控制跨卡 All-to-All 通信。</p>
+        </div>
       </div>
 
       {/* Lab A: CP 8x8 Causal Lower-Triangle Grid */}
       <div className="panel-box">
-        <div className="mono panel-kicker">实验 A · 上下文并行 CP 因果掩码配平（蓝色 = 卡 0，橙色 = 卡 1，暗格 = 未来被遮罩）</div>
+        <div className="mono panel-kicker">配平图解 · 上下文并行 CP 因果掩码（蓝色 = 卡 0，橙色 = 卡 1，暗格 = 未来被遮罩）</div>
         <div className="sub-toolbar">
           <button type="button" className={`seg-btn ${cpMode === 'contiguous' ? 'active' : ''}`} onClick={() => setCpMode('contiguous')}>
             顺序连续切分 (10 vs 26 · 2.6×)
@@ -100,12 +115,18 @@ export default function CpPpMoeStep() {
 
       {/* Lab B: PP Bubble & MoE Expected Active Experts */}
       <div className="panel-box">
-        <div className="mono panel-kicker">实验 B · PP 流水线气泡 & MoE 批次激活专家期望（E=128, k=8）</div>
+        <div className="mono panel-kicker">物理规律 · PP 流水线气泡 & MoE 批次激活专家期望（E=128, k=8）</div>
         <div className="stage-grid-2">
           <div>
-            <div className="vlm-slider-row">
-              <span className="mono">{`流水级数 q：${ppQ} 级`}</span>
-              <input type="range" min="2" max="8" step="1" value={ppQ} onChange={(e) => setPpQ(Number(e.target.value))} />
+            <div className="ctrl-row" style={{ justifyContent: 'space-between', marginBottom: 6 }}>
+              <span className="mono ctrl-label">{`流水级数 q：${ppQ} 级`}</span>
+              <div className="ctrl-pills">
+                {[2, 4, 8].map((q) => (
+                  <button key={q} type="button" className={`seg-btn ${ppQ === q ? 'active' : ''}`} onClick={() => setPpQ(q)}>
+                    {`${q} 级`}
+                  </button>
+                ))}
+              </div>
             </div>
             <div className="vlm-slider-row">
               <span className="mono">{`微批次数 b：${ppB} 个`}</span>

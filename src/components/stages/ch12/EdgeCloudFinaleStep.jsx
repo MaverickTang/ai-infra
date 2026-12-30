@@ -43,13 +43,25 @@ export default function EdgeCloudFinaleStep({ onJumpChapter }) {
           收官决选 20 轮截图 Agent（45 s 期限）：手机端侧跑 <strong>64.0 s</strong> 直接淘汰；附近边缘工作站最快（<strong>11.0 s · 1.81 kJ</strong>）；云端 H100 为 <strong>31.6 s · 1.12 kJ</strong>（省电胜出！）。哪怕云上行无限快，每轮多出的 0.1 s RTT 仍让它有 <strong>11.6 s</strong> 的下界；而且网速上下波动时，慢速轮次拖慢的时间总比快速轮次省下的更多。
         </p>
         <div className="step-lead-meta">
-          <span>概念速记：下方 KPI 的 <strong>Jensen 惩罚</strong> 指“速率波动时，慢速轮次拖慢的时间大于快速轮次省下的时间”——同样平均 <code>8 Mb/s</code>，一半 <code>6 Mb/s</code> + 一半 <code>10 Mb/s</code> 总耗时反而多出 <code>1.1 s</code>。</span>
+          <span><code>Jensen 不等式惩罚</code>：时间与网速成反比（<code>1/b</code>），速率波动时慢轮次拖慢的时间总大于快轮次省下的时间</span>
+          <span><code>End-Edge-Cloud</code>（端侧手机 / 近场边缘工作站 / 远端云集群三层协同）</span>
+        </div>
+      </div>
+
+      <div className="explain-grid">
+        <div className="explain-card">
+          <strong style={{ color: '#d4735e' }}>底层原理：为何“平均网速 8 Mb/s”仍比恒定 8 Mb/s 慢？</strong>
+          <p>上传同一张图耗时是 <code>6.4 / b</code>。函数 <code>1/b</code> 是向下弯曲的凸曲线——网速掉到 <code>6 Mb/s</code> 多花的秒数，永远大于涨到 <code>10 Mb/s</code> 省下的秒数（20 轮下来白白多等 <code>1.1 s</code>）。所以评价无线网络不能只看均值，必须按调和平均与尾延迟算账。</p>
+        </div>
+        <div className="explain-card">
+          <strong style={{ color: '#52d1a0' }}>破局机制与工程代价</strong>
+          <p>20 轮截图 Agent 完美收束全书法则：<strong>端侧</strong>败在内存带宽墙（64.0 s 淘汰）；<strong>边缘</strong>赢在低 RTT（11.0 s 最快，但耗电 1.81 kJ）；<strong>云端</strong>赢在每瓦算力效率（1.12 kJ 最省电，只要上行 ≥ 3.83 Mb/s 就稳过 45 s）。从手机到万卡集群，本质永远是「搬数据、做算术、看清谁在等」。</p>
         </div>
       </div>
 
       {/* Lab A: Interactive End-Edge-Cloud 20-Round Deployment */}
       <div className="panel-box">
-        <div className="mono panel-kicker">实验 A · 20 轮截图 Agent 部署决选（45 s 期限 · 每轮 0.8 MB 截图 + 45 q4_0 tok）</div>
+        <div className="mono panel-kicker">综合决选 · 20 轮截图 Agent 部署对比（45 s 期限 · 每轮 0.8 MB 截图 + 45 q4_0 tok）</div>
         <div className="sub-toolbar">
           <button type="button" className={`seg-btn ${realMult === 1 ? 'active' : ''}`} onClick={() => setRealMult(1)}>
             硬件读取下界 (1.0×)
@@ -135,10 +147,11 @@ T &= 11.6 + \sum_{i=1}^{20}\frac{6.4}{b_i}
 \end{aligned}`}
             summary="10 轮 6 Mb/s + 10 轮 10 Mb/s 的平均速率虽仍是 8 Mb/s，但因时间与速率成反比，总耗时反而拖慢到 28.7 s（比恒定 8 Mb/s 的 27.6 s 更慢）！"
           >
-            <FormulaDetailFold title="11.6 s 和 128 Mbit 分别是怎么算出来的？" tag="算例拆账" tone="#7ab3f8" defaultOpen={false}>
-              <ul>
-                <li><code>11.6 s</code>：不含图片上传的 20 轮固定开销（每轮 RTT + H100 生成下界）。只要云端上行速率满足 <code>11.6 + 128/b ≤ 45</code>，解出达标门槛 <code>b<sub>min</sub> = 3.83 Mbit/s</code>。</li>
-                <li><code>128 Mbit</code>：20 轮 × <code>0.8 MB/轮</code> × <code>8 bit/B</code>。由于 <code>1/b</code> 是凸函数（慢一截多花的秒数大于快一截省下的秒数），计算平均值时必须按<strong>调和平均</strong>而不是算术平均。</li>
+            <FormulaDetailFold title="符号逐项拆解：11.6 s 与 128 Mbit 分别是怎么算出来的？" tag="算例拆账" tone="#7ab3f8" defaultOpen={false}>
+              <ul className="formula-sym-list">
+                <li><strong><code>11.6 s</code>（无上传物理下界）</strong>：20 轮的固定往返延迟 RTT 加上云端 H100 生成 45 token 的耗时，哪怕网速无限快也压不下去。</li>
+                <li><strong><code>128 Mbit</code></strong>：<code>20 轮 × 0.8 MB/轮 × 8 bit/B = 128 Mbit</code>。解不等式 <code>11.6 + 128/b ≤ 45</code> 得达标门槛 <code>b_min = 3.83 Mbit/s</code>。</li>
+                <li><strong><code>∑(6.4 / b_i)</code></strong>：每轮传 <code>6.4 Mbit</code>；因为 <code>1/b_i</code> 是凸函数，算期望耗时必须用<strong>调和平均</strong>而非算术平均。</li>
               </ul>
             </FormulaDetailFold>
           </FormulaStepCard>

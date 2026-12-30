@@ -33,20 +33,19 @@ export default function MatrixVectorPipeStep() {
     <div className="stage-stack">
       <Ch4FormulaLadder activeStage={2} />
 
-      <div className="step-lead" style={{ '--lead-tone': '#b497f8' }}>
-        <p>
-          为了把矩阵乘做快十几倍，芯片里专门切出了只吃固定大块的 <strong>Tensor Core</strong>，旁边的 <code>exp</code> 核与 <code>SMEM</code> 各管一摊。结果既怕 <strong>MoE 凑不满块被迫补零</strong>，也怕只把矩阵核翻倍却被最慢的车间卡死在木桶短板上。
-        </p>
+      <div className="step-lead step-lead-compact" style={{ '--lead-tone': '#b497f8' }}>
         <div className="step-lead-meta">
-          <span><code>Tensor Core</code>= 专吃固定尺寸（如 16×16×16）的矩阵乘加速核</span>
-          <span><code>MUFU (exp)</code>= 负责 Softmax 指数的超越函数单元</span>
-          <span><code>SMEM</code>= SM 片上共享内存，负责中转小块</span>
+          <span><code>SM</code>= Streaming Multiprocessor（GPU 流式多处理器计算单元）</span>
+          <span><code>MoE</code>= Mixture of Experts（混合专家稀疏模型）</span>
+          <span><code>MUFU (exp)</code>= Multi-Function Unit（负责 Softmax 指数的超越函数单元）</span>
+          <span><code>SMEM</code>= Shared Memory（SM 片上高速共享内存）</span>
+          <span><code>TPU</code>= Tensor Processing Unit（谷歌张量脉动阵列芯片）</span>
         </div>
       </div>
 
       {/* Lab A: MoE Shape Padding Simulator */}
       <div className="panel-box">
-        <div className="mono panel-kicker">实验 A · MoE 形状补零惩罚（总分派 512 行 = B=64 × k_top=8）</div>
+        <div className="mono panel-kicker">对齐惩罚 · MoE 形状补零开销（总分派 512 行 = B=64 × k_top=8）</div>
 
         <div className="sub-toolbar">
           <button type="button" className={`seg-btn ${activeExperts === 8 ? 'active' : ''}`} onClick={() => setActiveExperts(8)}>
@@ -109,7 +108,7 @@ export default function MatrixVectorPipeStep() {
 
       {/* Lab B: B200 SM FlashAttention-4 Three-Unit Pipeline */}
       <div className="panel-box">
-        <div className="mono panel-kicker">实验 B · B200 SM FlashAttention-4（128×128, d_h=128）三车间并行木桶</div>
+        <div className="mono panel-kicker">流水木桶 · B200 SM FlashAttention-4（128×128, d_h=128）三车间并行</div>
 
         <div className="ch4-upgrade-grid">
           <div className="ch4-upgrade-box">
@@ -185,6 +184,54 @@ export default function MatrixVectorPipeStep() {
             </div>
           </div>
         </div>
+        <div className="explain-grid">
+          <div className="explain-card tone-w">
+            <h4 className="explain-card-title">用白话看懂：矩阵核为什么挑食？</h4>
+            <div className="explain-card-body">
+              <p>
+                <strong>Tensor Core</strong> 像一台一次必须切一整盒豆腐的机器：哪怕某个 MoE 专家本批只分到 <strong>2 行 Token</strong>，硬件也必须把盒子补满 16 行（TPU 更是 128 行），多出来的 <strong>14 行填零</strong>照样耗电走周期，效率跌到 <code>2 ÷ 16 = 12.5%</code>。
+              </p>
+              <p>
+                <strong>FA4</strong>（FlashAttention-4，第四代片上分块注意力算子）同样讲究均衡：矩阵核、<code>exp</code> 核与共享内存同时开工，木桶只看最慢那块板。
+              </p>
+            </div>
+          </div>
+          <div className="explain-card tone-v">
+            <h4 className="explain-card-title">B200 FA4 升级方案对照表</h4>
+            <div className="data-table-wrap" style={{ marginTop: 4 }}>
+              <table className="data-table is-compact">
+                <thead>
+                  <tr>
+                    <th>硬件升级假设</th>
+                    <th>三单元周期 (矩阵/SMEM/exp)</th>
+                    <th>总周期 τ</th>
+                    <th>提速</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>原版基准</td>
+                    <td className="mono">1024 / 768 / 1024</td>
+                    <td className="mono">1024</td>
+                    <td className="mono">1.00×</td>
+                  </tr>
+                  <tr>
+                    <td>只升矩阵核 2×</td>
+                    <td className="mono">512 / 768 / 1024</td>
+                    <td className="mono">1024</td>
+                    <td className="mono" style={{ color: '#d4735e' }}>1.00× (0提速)</td>
+                  </tr>
+                  <tr>
+                    <td>矩阵 + exp 同升 2×</td>
+                    <td className="mono">512 / 768 / 512</td>
+                    <td className="mono">768</td>
+                    <td className="mono" style={{ color: '#eab354' }}>1.33× (撞SMEM)</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
       </div>
 
       {/* Collapsible FormulaFlow */}
@@ -211,10 +258,22 @@ M_{\mathrm{pad}} &= \lceil M / m_t \rceil m_t
               </span>
             }
           >
-            <FormulaDetailFold title="为什么硬件不能想算几行就算几行？" tag="符号含义" tone="#b497f8" defaultOpen={false}>
-              <div className="formula-subgrid">
-                <div className="formula-subcard"><div className="formula-subcard-title" style={{ color: '#b497f8' }}>m_t, n_t, k_t</div>矩阵指令的硬性最小颗粒（如 Tensor Core 的 16×16×16，或 TPU 的 128×128 脉动阵列）。</div>
-                <div className="formula-subcard"><div className="formula-subcard-title" style={{ color: '#d4735e' }}>⌈M / m_t⌉ × m_t</div>除完向上取整再乘回去，意思就是“不满一整箱也必须占一整箱，空位填 0”。</div>
+            <FormulaDetailFold title="逐个符号与补零取整含义" tag="符号 + 运算" tone="#b497f8" defaultOpen={false}>
+              <div className="formula-breakdown">
+                <ul className="formula-sym-list">
+                  <li className="formula-sym-item">
+                    <span className="formula-sym-badge">M, N, K</span>
+                    <span className="formula-sym-text"><strong>真实矩阵尺寸</strong>：本实验总分派 512 行均匀撒给 U 个专家时，单专家真实行数 <code>M = 512 ÷ U</code>。</span>
+                  </li>
+                  <li className="formula-sym-item">
+                    <span className="formula-sym-badge">m_t, n_t, k_t</span>
+                    <span className="formula-sym-text"><strong>硬件硬性块高</strong>：GPU Tensor Core 最小颗粒通常为 16，TPU 大脉动阵列高达 128。</span>
+                  </li>
+                  <li className="formula-sym-item">
+                    <span className="formula-sym-badge">⌈M/m_t⌉·m_t</span>
+                    <span className="formula-sym-text"><strong>向上凑整算式</strong>：<code>2 ÷ 16 = 0.125 → ⌈0.125⌉ = 1 → 1 × 16 = 16</code>，意思是不满一整箱也必须占一整箱填零执行。</span>
+                  </li>
+                </ul>
               </div>
             </FormulaDetailFold>
           </FormulaStepCard>
@@ -243,10 +302,22 @@ M_{\mathrm{pad}} &= \lceil M / m_t \rceil m_t
               </span>
             }
           >
-            <FormulaDetailFold title="三个车间分别卡在哪一步？" tag="符号含义" tone="#eab354" defaultOpen={false}>
-              <div className="formula-subgrid">
-                <div className="formula-subcard"><div className="formula-subcard-title" style={{ color: '#7ab3f8' }}>T_matrix（1,024 cyc）</div>算 <code>QKᵀ</code> 和 <code>PV</code> 的矩阵乘时间；单独翻倍后被同为 1,024 的 <code>exp</code> 拖死，加速比只有 <code>1.00×</code>。</div>
-                <div className="formula-subcard"><div className="formula-subcard-title" style={{ color: '#d4735e' }}>T_exp & T_smem</div><code>exp</code> 与矩阵核双双翻倍到 512 cyc 后，瓶颈立刻跳到 <code>768 cyc</code> 的共享内存搬运上（<code>1024 ÷ 768 = 1.33×</code>）。</div>
+            <FormulaDetailFold title="三个车间分别卡在哪一步？" tag="符号 + 木桶" tone="#eab354" defaultOpen={false}>
+              <div className="formula-breakdown">
+                <ul className="formula-sym-list">
+                  <li className="formula-sym-item">
+                    <span className="formula-sym-badge">max(·)</span>
+                    <span className="formula-sym-text"><strong>并行木桶规则</strong>：三个独立单元同时开工，但下一块必须等最慢那个单元收工才能交付，所以总周期取三者最大值。</span>
+                  </li>
+                  <li className="formula-sym-item">
+                    <span className="formula-sym-badge">T_matrix</span>
+                    <span className="formula-sym-text">算注意力 <code>QKᵀ</code> 和 <code>PV</code> 的矩阵乘时间（原版 1,024 周期）；单独翻倍后仍被 <code>exp</code> 拖在 1,024 周期。</span>
+                  </li>
+                  <li className="formula-sym-item">
+                    <span className="formula-sym-badge">T_exp / T_smem</span>
+                    <span className="formula-sym-text">矩阵核和 <code>exp</code> 同升 2× 降到 512 周期后，瓶颈立刻转移到 <code>768 周期</code> 的 SMEM 读写（<code>1024 ÷ 768 = 1.33×</code>）。</span>
+                  </li>
+                </ul>
               </div>
             </FormulaDetailFold>
           </FormulaStepCard>

@@ -290,11 +290,27 @@ export default function BatchChunkStep() {
         <p>
           回到单实例线上推理：把请求拼成一批能让 14.1 GiB 权重只读一遍，单 Token 分摊读取骤降 29 倍，直到 <code>b_KV = 51</code>（2K）/ <code>13</code>（8K）才被 KV 反超；但连续批处理直接插队 8K Prefill 会把吐字卡顿放大 14×（<code>376 ms</code>），必须上 <strong>Chunked Prefill（分块 2048）</strong>压回 <code>133 ms</code>——而且越靠后的块还要回看更长历史矩形，计算量暴涨 <strong>30.9 倍</strong>。
         </p>
+        <div className="step-lead-meta">
+          <span><code>Continuous Batching</code>（连续批处理：谁结束就立刻换新请求补槽）</span>
+          <span><code>Chunked Prefill</code>（分块预填充：把长输入拆小穿插进吐字步）</span>
+          <span><code>ITL</code>（Inter-Token Latency，相邻两输出词的间隔耗时）</span>
+        </div>
+      </div>
+
+      <div className="explain-grid">
+        <div className="explain-card">
+          <strong style={{ color: '#7ab3f8' }}>底层原理：为何批越大权重越便宜，却又会被 KV 与长输入反噬？</strong>
+          <p><code>b</code> 个请求拼批时，模型权重 <code>D_w = 14.10 GiB</code> 全员共享只读 1 遍，摊到每人仅 <code>D_w / b</code>；但每个用户的历史 KV 缓存彼此独立、无法共享。当 <code>b</code> 超过临界值 <code>b_KV</code>（8K 上下文仅 <code>13</code>），读 KV 的流量就反超读权重。</p>
+        </div>
+        <div className="explain-card">
+          <strong style={{ color: '#52d1a0' }}>破局机制与工程代价</strong>
+          <p><strong>静态批</strong>浪费空槽气泡，<strong>连续批</strong>消掉了空槽却被突然插入的 8K Prefill 冻住其他用户 <code>376 ms</code>。<strong>Chunked Prefill</strong> 把长输入切成 2048 token 一块穿插进去，把卡顿压回 <code>133 ms</code>；代价是后块注意力要回看全部历史 KV，配对数暴涨 <code>30.9×</code>。</p>
+        </div>
       </div>
 
       {/* Lab A: Batch Weight Amortization */}
       <div className="panel-box">
-        <div className="mono panel-kicker">实验 A · 批处理权重复用摊薄（Qwen3-8B BF16 · D_w = 14.10 GiB）</div>
+        <div className="mono panel-kicker">机制拆解 · 批处理权重复用摊薄（Qwen3-8B BF16 · D_w = 14.10 GiB）</div>
         <div className="sub-toolbar">
           <button type="button" className={`seg-btn ${ctx === 2048 ? 'active' : ''}`} onClick={() => setCtx(2048)}>
             短对话 2K (b_KV = 51)
@@ -328,7 +344,7 @@ export default function BatchChunkStep() {
 
       {/* Lab B: Scheduling Policies & Chunked Attention Pairs */}
       <div className="panel-box">
-        <div className="mono panel-kicker">实验 B · 三种调度策略对比（4 请求实测拟合） & 分块注意力配对暴涨</div>
+        <div className="mono panel-kicker">机制拆解 · 三种调度策略对比（4 请求实测拟合） & 分块注意力配对暴涨</div>
         <div className="sub-toolbar">
           <button type="button" className={`seg-btn ${selectedPolicy === 'static' ? 'active' : ''}`} onClick={() => setSelectedPolicy('static')}>
             Static 固定批 (ITL 26 ms)

@@ -38,11 +38,26 @@ export default function SplitMigrationTpStep() {
         <p>
           想把计算留在端侧省流量，先查特征有没有膨胀：<code>Qwen3-VL-4B</code> 的完整视觉特征高达 <strong>8.192 MB</strong>，是压缩原图（0.8 MB）的 <strong>10×</strong>，慢网上先算反而更惨。而把会话迁到更快的设备需要 <strong>20 轮</strong>才能赚回传输与恢复成本；跨 Wi-Fi 强行跑 <code>TP=2</code> 更会撞上每 token 144 次同步启动的延迟墙。
         </p>
+        <div className="step-lead-meta">
+          <span><code>WAN</code>（Wide Area Network，广域网）/ <code>CX-7</code>（ConnectX-7 400G 网卡）</span>
+          <span><code>Split Computing</code>（端云切分计算）/ <code>Session Migration</code>（会话热迁移）</span>
+        </div>
+      </div>
+
+      <div className="explain-grid">
+        <div className="explain-card">
+          <strong style={{ color: '#d4735e' }}>底层原理：为何“先在手机上算一半”反而更慢？</strong>
+          <p>JPEG/WebP 压缩后的原图只有 <code>0.8 MB</code>，但过完视觉编码器后的浮点特征张量往往膨胀到 <code>8.192 MB</code>（整整 <strong>10 倍</strong>）。在弱网下先算再传，不仅多耗手机电量，还要多堵 10 倍上传时间。同理，张量并行（TP=2）每吐 1 个词要同步 144 次，把 Wi-Fi 的 <code>134 μs</code> 延迟放大成灾难。</p>
+        </div>
+        <div className="explain-card">
+          <strong style={{ color: '#52d1a0' }}>破局机制与工程代价</strong>
+          <p>判断端云切分永远先比较“原图体积 vs 中间特征体积”；判断要不要把长对话迁移到更快设备，则用<strong>回本轮数 <code>N* = ⌈M / Δt⌉</code></strong>（一次性搬运费 ÷ 每轮省下的秒数）——短对话（&lt; 20 轮）原地跑完最划算，长对话才值得迁移。</p>
+        </div>
       </div>
 
       {/* Lab A: Encoder Split Comparison */}
       <div className="panel-box">
-        <div className="mono panel-kicker">实验 A · 视觉编码器放哪边？（原图 0.8 MB vs 完整 DeepStack 特征 8.192 MB）</div>
+        <div className="mono panel-kicker">结构对照 · 视觉编码器放哪边？（原图 0.8 MB vs 完整 DeepStack 特征 8.192 MB）</div>
         <div className="sub-toolbar">
           <button type="button" className={`seg-btn ${linkMode === 'wan' ? 'active' : ''}`} onClick={() => setLinkMode('wan')}>
             慢速广域网 (6.4 Mbit/s)
@@ -101,7 +116,7 @@ export default function SplitMigrationTpStep() {
 
       {/* Lab B: Session Migration Breakeven SVG */}
       <div className="panel-box">
-        <div className="mono panel-kicker">实验 B · 会话迁移净收益曲线 G(N) = N × 0.4 − M（64 MiB · 80 Mbit/s）</div>
+        <div className="mono panel-kicker">物理权衡 · 会话迁移净收益曲线 G(N) = N × 0.4 − M（64 MiB · 80 Mbit/s）</div>
         <div className="sub-toolbar">
           <button type="button" className={`seg-btn ${restoreS === 1 ? 'active' : ''}`} onClick={() => setRestoreS(1)}>
             恢复耗时 1 s（20 轮回本）
@@ -155,11 +170,11 @@ export default function SplitMigrationTpStep() {
 \end{aligned}`}
             summary="慢网下先比数据量（8.192 vs 0.8 MB），快网（50 GB/s）下字节差仅 0.15 ms，再比算力和排队！"
           >
-            <FormulaDetailFold title="四个项分别代表端侧编码相比远端的加减账" tag="切分拆解" tone="#d4735e" defaultOpen={false}>
-              <ul>
-                <li><code>T<sub>E,l</sub> − T<sub>E,r</sub></code>：端侧编码器耗时减去远端编码器耗时（通常是正数，因为手机算力更弱）。</li>
-                <li><code>T<sub>x</sub></code>：端侧切分与打包特征的额外软件开销。</li>
-                <li><code>(S<sub>E</sub> − S<sub>I</sub>) / B<sub>u</sub></code>：传特征（8.192 MB）比传压缩图（0.8 MB）多花在网上的时间——一旦特征更大且网速慢，这一项就主导全局。</li>
+            <FormulaDetailFold title="符号逐项拆解：四项加减账如何决定端侧 vs 远端" tag="切分拆解" tone="#d4735e" defaultOpen={false}>
+              <ul className="formula-sym-list">
+                <li><strong><code>T<sub>E,l</sub> − T<sub>E,r</sub></code></strong>：端侧编码耗时减去远端编码耗时（手机算力弱，通常为正）。</li>
+                <li><strong><code>T_x</code></strong>：端侧切分、序列化并打包特征矩阵的额外软件开销。</li>
+                <li><strong><code>(S_E − S_I) / B_u</code></strong>：传特征（<code>8.192 MB</code>）比传压缩图（<code>0.8 MB</code>）多花的网络秒数——弱网下这一项绝对主导。结果为负才值得放端侧！</li>
               </ul>
             </FormulaDetailFold>
           </FormulaStepCard>
@@ -178,8 +193,12 @@ T_{\mathrm{start}} &= 36 \times 2 \times 2\alpha = 144\alpha
 \end{aligned}`}
             summary="迁移只在切换时付一次 M；而张量并行每生成一个 token 都要重复 144 次同步启动！"
           >
-            <FormulaDetailFold title="为什么 TP=2 是 36 × 2 × 2 = 144 次启动？" tag="同步频次" tone="#52d1a0" defaultOpen={false}>
-              <p>36 层 Transformer，每层有 Attention 和 FFN 两个子块各需 <code>1</code> 次跨卡 AllReduce，每次双向/环形同步记 <code>2</code> 次启动延迟 <code>α</code>。在 Wi-Fi 下单次 <code>134 μs</code> 累计成 <code>19.3 ms/tok</code>，还没开始算权重就已经把时间烧光了。</p>
+            <FormulaDetailFold title="符号逐项拆解：为何 TP=2 是 36 × 2 × 2 = 144 次启动？" tag="同步频次" tone="#52d1a0" defaultOpen={false}>
+              <ul className="formula-sym-list">
+                <li><strong><code>36 × 2 × 2α</code></strong>：<code>36</code> 层 Transformer，每层 Attention 与 FFN <code>2</code> 个子块各做 1 次 AllReduce，每次双向/环形同步计 <code>2</code> 次固定延迟 <code>α</code>。</li>
+                <li><strong>Wi-Fi vs NVLink</strong>：机内 NVLink（<code>2 μs</code>）合计仅 <code>0.29 ms/tok</code>；跨 Wi-Fi（<code>134 μs</code>）直接飙到 <strong><code>19.3 ms/tok</code></strong>，还没算权重就已经把延迟烧穿。</li>
+                <li><strong>迁移回本 <code>N*</code></strong>：一次性搬运+恢复耗时 <code>M</code> 除以每轮省下的时间 <code>Δt = 0.4 s</code>，向上取整得 <code>20</code> 轮（恢复 1s）或 <code>22</code> 轮（恢复 2s）。</li>
+              </ul>
             </FormulaDetailFold>
           </FormulaStepCard>
         </div>

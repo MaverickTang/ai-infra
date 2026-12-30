@@ -49,11 +49,27 @@ export default function EndToEndAndDeviceStep() {
         <p>
           从用户按回车那一刻算起，模型只占很小一角：30 MB 原图走 <code>20 Mbit/s</code> 上行要传 <strong>12.0 秒（94%）</strong>，把模型提速 10 倍总耗时也几乎纹丝不动；先把图无损压缩减半就能砍到 <strong>6.95 s</strong>（直到上行超过 <code>800 Mbit/s</code> 压缩才反拖后腿）。而切回端侧手机时，<code>84.8 GB/s</code> 内存带宽决定本地 BF16 最多 <strong>5.2 tok/s</strong>。
         </p>
+        <div className="step-lead-meta">
+          <span><code>RTT</code>（Round-Trip Time，网络往返传播时延）</span>
+          <span><code>NPU</code>（Neural Processing Unit，神经网络处理器）/ <code>LPDDR5X</code>（手机低功耗双倍速率内存）</span>
+          <span><code>1 MB = 8 Mbit</code>（注意字节与比特换算差 8 倍！）</span>
+        </div>
+      </div>
+
+      <div className="explain-grid">
+        <div className="explain-card">
+          <strong style={{ color: '#7ab3f8' }}>底层原理：为何把模型加速 10× 用户毫无感知？</strong>
+          <p>端到端耗时是一条串行流水线：<code>上传 + RTT + 模型计算 + 下载</code>。30 MB 原图在 <code>20 Mbit/s</code> 窄上行网速下光上传就要 <code>12.0 s</code>（占 <strong>94%</strong>），模型算完才 <code>0.3 s</code>——优化小头完全看不出效果。把视角拉回手机本地，没有网速墙，却立刻撞上 <code>LPDDR5X</code> 内存带宽墙（远低于 HBM）。</p>
+        </div>
+        <div className="explain-card">
+          <strong style={{ color: '#52d1a0' }}>破局机制与工程代价</strong>
+          <p>弱网场景先压输入体积（无损减半直接省掉 6 秒上传），但压缩本身要消耗 <code>T_e = 0.15 s</code> 编解码；一旦网速超过拐点 <code>800 Mbit/s</code>，直传反而更快。流式音频同理，如果播放速率大于接收速率，无论初始缓冲做多大，水位最终都会线性跌零断流。</p>
+        </div>
       </div>
 
       {/* Lab A: Image Retouch Uplink Slider & Audio Buffer Drain */}
       <div className="panel-box">
-        <div className="mono panel-kicker">实验 A · 图片精修（30 MB 原图 / 5 MB 成片 · RTT 0.1s · 模型 0.3s）</div>
+        <div className="mono panel-kicker">物理权衡 · 图片精修（30 MB 原图 / 5 MB 成片 · RTT 0.1s · 模型 0.3s）</div>
         <div className="sub-toolbar">
           {[20, 100, 400, 800, 1000].map((b) => (
             <button key={b} type="button" className={`seg-btn ${upMbps === b ? 'active' : ''}`} onClick={() => setUpMbps(b)}>
@@ -83,9 +99,13 @@ export default function EndToEndAndDeviceStep() {
           </div>
         </div>
 
-        <div className="vlm-slider-row" style={{ marginTop: 12 }}>
-          <span className="mono">{`实时语音欠速耗尽（播放 256 / 接收 130 kbit/s）· 初始缓冲 ${bufMs} ms → ${aud.drainS.toFixed(3)} s 必断流`}</span>
-          <input type="range" min="20" max="240" step="20" value={bufMs} onChange={(e) => setBufMs(Number(e.target.value))} />
+        <div className="sub-toolbar" style={{ marginTop: 10, marginBottom: 4 }}>
+          <span className="mono" style={{ fontSize: '0.72rem', color: 'var(--ink-subtle)' }}>{`语音初始缓冲（播放 256 / 接收 130 kbit/s）：${bufMs} ms → ${aud.drainS.toFixed(3)} s 断流`}</span>
+          {[40, 60, 120, 240].map((v) => (
+            <button key={v} type="button" className={`seg-btn ${bufMs === v ? 'active' : ''}`} onClick={() => setBufMs(v)}>
+              {`${v} ms`}
+            </button>
+          ))}
         </div>
 
         <div className="svg-wrap wide-scroll" style={{ marginTop: 10 }}>
@@ -191,7 +211,7 @@ export default function EndToEndAndDeviceStep() {
 
       {/* Lab B: 3-Tier Local Device Decode Bounds */}
       <div className="panel-box">
-        <div className="mono panel-kicker">实验 B · 三档本地设备 Qwen3-8B 单请求 8K decode 读取下界（16.345 GB）</div>
+        <div className="mono panel-kicker">硬件下界 · 三档本地设备 Qwen3-8B 单请求 8K decode 读取下界（16.345 GB）</div>
         <div className="ch4-bar-list">
           {LOCAL_DEVICE_TIERS.map((d) => (
             <div key={d.id} className="ch4-bar-row">
@@ -240,10 +260,11 @@ T_{\mathrm{serial}} &= \frac{S_u}{B_u} + R + T_c + \frac{S_d}{B_d}
 \end{aligned}`}
             summary="文件大小 ÷ 网速 = 发送时间；距离决定往返传播 R；只有远端省下的计算时间大于新增上传+传播+下载，上云才划算。"
           >
-            <FormulaDetailFold title="四个符号分别卡哪一段延迟？" tag="全链路拆解" tone="#7ab3f8" defaultOpen={false}>
-              <ul>
-                <li><code>S<sub>u</sub> / B<sub>u</sub></code> 与 <code>S<sub>d</sub> / B<sub>d</sub></code>：分别是上行/下行传输字节数除以有效带宽（注意单位换算：<code>1 MB = 8 Mbit</code>）。</li>
-                <li><code>R</code>：往返传播时延 RTT（光速与跳数决定的物理下限）；<code>T<sub>c</sub></code>：远端纯推理耗时。</li>
+            <FormulaDetailFold title="符号逐项拆解：四个符号分别卡哪一段延迟？" tag="全链路拆解" tone="#7ab3f8" defaultOpen={false}>
+              <ul className="formula-sym-list">
+                <li><strong><code>S_u / B_u</code> 与 <code>S_d / B_d</code></strong>：上行/下行文件体积除以对应有效带宽（计算时务必把 MB 乘 <code>8</code> 换算成 Mbit）。</li>
+                <li><strong><code>R</code>（往返传播时延 RTT）</strong>：信号在光纤与路由器之间跑一个来回的物理下限，哪怕带宽无限大也省不掉。</li>
+                <li><strong><code>T_c</code></strong>：远端模型真正用于推理计算的时间；只有本地算与云端算之差盖过 <code>S_u/B_u + R + S_d/B_d</code>，上云才划算。</li>
               </ul>
             </FormulaDetailFold>
           </FormulaStepCard>
@@ -259,8 +280,12 @@ T_{\mathrm{serial}} &= \frac{S_u}{B_u} + R + T_c + \frac{S_d}{B_d}
             tex={String.raw`\Delta T = \frac{S_u - S'_u}{B_u} - T_e`}
             summary="压缩减半省 120 Mbit 传输、花 0.15 s 编解码——当上行速率刚好等于 120 / 0.15 = 800 Mbit/s 时收益归零。"
           >
-            <FormulaDetailFold title="零收益拐点 B* 怎么快速心算？" tag="拐点公式" tone="#52d1a0" defaultOpen={false}>
-              <p>令 <code>ΔT = 0</code>，得出临界上行带宽 <code>B* = (S<sub>u</sub> − S′<sub>u</sub>) / T<sub>e</sub></code>。只要实际网速高于 <code>B*</code>，省下的传输时间就填不平本地编解码时间 <code>T<sub>e</sub></code>，此时直传原图反而更快。</p>
+            <FormulaDetailFold title="符号逐项拆解：零收益拐点 B* 怎么快速心算？" tag="拐点公式" tone="#52d1a0" defaultOpen={false}>
+              <ul className="formula-sym-list">
+                <li><strong><code>(S_u − S′_u) / B_u</code></strong>：压缩前后的体积差（<code>120 Mbit</code>）除以当前上行带宽 <code>B_u</code>，是省下来的传输秒数。</li>
+                <li><strong><code>− T_e</code></strong>：减去本地压缩与云端解压耗掉的额外计算时间（<code>0.15 s</code>）。</li>
+                <li><strong>令 <code>ΔT = 0</code></strong>：反解得临界带宽 <code>B* = 120 / 0.15 = 800 Mbit/s</code>——高于此网速直传原图反而更快。</li>
+              </ul>
             </FormulaDetailFold>
           </FormulaStepCard>
         </div>

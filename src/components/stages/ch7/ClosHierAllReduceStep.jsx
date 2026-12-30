@@ -32,7 +32,7 @@ export default function ClosHierAllReduceStep() {
 
       {/* Lab A: Clos Scale & Rail Alignment */}
       <div className="panel-box">
-        <div className="mono panel-kicker">实验 A · Clos 胖树无阻塞规模 & 多轨对齐 vs 错位</div>
+        <div className="mono panel-kicker">机制拆解 · Clos 胖树无阻塞规模 & 多轨对齐 vs 错位</div>
         <div className="sub-toolbar">
           {[32, 64, 128].map((k) => (
             <button key={k} type="button" className={`seg-btn ${radix === k ? 'active' : ''}`} onClick={() => setRadix(k)}>
@@ -360,7 +360,7 @@ export default function ClosHierAllReduceStep() {
 
       {/* Lab B: 16-GPU 192 MiB AllReduce Showdown */}
       <div className="panel-box">
-        <div className="mono panel-kicker">实验 B · 2×8 卡 H100 (192 MiB) AllReduce 对决 & 32 机 SHARP 开关</div>
+        <div className="mono panel-kicker">机制拆解 · 2×8 卡 H100 (192 MiB) AllReduce 对决 & 32 机 SHARP 开关</div>
         <div className="ch4-bar-list">
           {ALLREDUCE_16GPU_SCHEMES.map((s) => (
             <div key={s.id} className="ch4-bar-row">

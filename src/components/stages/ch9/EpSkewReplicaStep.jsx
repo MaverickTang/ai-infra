@@ -103,13 +103,26 @@ export default function EpSkewReplicaStep() {
           专家切得越碎（如 <code>EP256</code> 每卡只放 1 个专家），一个 <strong>4× 热点专家</strong>就再也没有同卡的冷专家帮忙摊薄，直接让那张卡拖慢 <strong>4.0×</strong>、其他卡干等 <strong>75%</strong>。工程上用冗余副本分流热点，但要算清几批能把搬运成本赚回来——机内 NVLink 只要 <strong>3 批</strong>，跨机网卡却要 <strong>23 批</strong>。
         </p>
         <div className="step-lead-meta">
-          <span>术语速记：<code>EPLB</code>（Expert Parallel Load Balancer）是 MoE 专家并行负载均衡器，用“短窗口快统计 + 长周期慢重排”决定是否搬动或复制热点专家。</span>
+          <span><code>EP</code>（Expert Parallelism，专家并行：把不同 MoE 专家分散到不同 GPU）</span>
+          <span><code>EPLB</code>（Expert Parallel Load Balancer，专家并行负载均衡器：快统计 + 慢重排）</span>
+          <span><code>moe_lb</code> = 最忙卡负载 ÷ 全卡平均负载（1.0 为绝对均衡）</span>
+        </div>
+      </div>
+
+      <div className="explain-grid">
+        <div className="explain-card">
+          <strong style={{ color: '#d4735e' }}>底层原理：为什么卡越多，1 个热点越致命？</strong>
+          <p>MoE 每层算完都要等 All-to-All（全互换）同步屏障才能进下一层，速度由<strong>最慢那张卡</strong>决定。当 <code>EP8</code> 每卡装 32 个专家时，1 个 4× 热点会被 31 个冷门专家“平均掉”；但切到 <code>EP256</code> 每卡只剩 1 个专家时，热点卡独扛 4× 行数，其余 255 张卡只能原地空等 <strong>75%</strong> 的时间。</p>
+        </div>
+        <div className="explain-card">
+          <strong style={{ color: '#eab354' }}>破局机制与工程代价</strong>
+          <p>两条路并行：一是给热点专家多摆几份<strong>冗余副本</strong>把流量劈开，但这要耗费额外显存与搬运带宽（NVLink 3 批回本，跨机网卡 23 批回本）；二是用<strong>双微批流水重叠</strong>把 Dispatch / Combine 通信藏进计算后面，并用快统计 + 慢重排防止副本刚搬完热点就飘走。</p>
         </div>
       </div>
 
       {/* Lab A: EP Skew Amplifier */}
       <div className="panel-box">
-        <div className="mono panel-kicker">实验 A · 大 EP 热点放大效应（n=1024, k=8, E=256 · 均值 32 行/专家）</div>
+        <div className="mono panel-kicker">物理规律 · 大 EP 热点放大效应（n=1024, k=8, E=256 · 均值 32 行/专家）</div>
         <div className="sub-toolbar">
           {epList.map((e) => (
             <button key={e} type="button" className={`seg-btn ${ep === e ? 'active' : ''}`} onClick={() => setEp(e)}>
@@ -320,7 +333,7 @@ export default function EpSkewReplicaStep() {
 
       {/* Lab B: Ex 9.5 Pipeline & Ex 9.6 Replica Payback */}
       <div className="panel-box">
-        <div className="mono panel-kicker">实验 B · 例 9.5 通信计算流水 & 例 9.6 热点副本回本批数（7×36 = 252 MiB）</div>
+        <div className="mono panel-kicker">机制拆解 · 例 9.5 通信计算流水 & 例 9.6 热点副本回本批数（7×36 = 252 MiB）</div>
         <div className="ch4-bar-list">
           {EP_PIPELINE_EX95.map((row) => (
             <div key={row.id} className="ch4-bar-row">
@@ -560,10 +573,11 @@ export default function EpSkewReplicaStep() {
             summary="分母是每张卡的理想平均行数；当每卡专家数 E/EP 降到 1（如 EP256），热点再也没有同卡的冷门专家帮忙平均摊薄！"
             liveStrip={<span>{`当前 EP${ep}, ${hotMult}× 热点 → moe_lb = ${sk.moeLb.toFixed(3)}（均值卡等待 ${sk.idlePctAvg.toFixed(1)}%）`}</span>}
           >
-            <FormulaDetailFold title="为什么 EP8 能吸收热点、EP256 却直接爆掉？" tag="数值对照" tone="#d4735e" defaultOpen={false}>
-              <ul>
-                <li><code>E/EP</code> 是每张卡管几个专家。<code>EP8</code> 每卡管 <code>32</code> 个专家，1 个 4× 热点混在 31 个冷专家里，总负载仅多出约 <code>+8.2%</code>。</li>
-                <li><code>EP256</code> 每卡只管 <code>1</code> 个专家，<code>E/EP − 1 = 0</code>，没有任何冷专家缓冲，<code>moe_lb</code> 直接等于热点倍率 <code>h = 4.0×</code>。</li>
+            <FormulaDetailFold title="符号逐项拆解：为何 EP8 能吸收热点、EP256 却直接爆掉？" tag="数值对照" tone="#d4735e" defaultOpen={false}>
+              <ul className="formula-sym-list">
+                <li><strong><code>E / EP</code></strong>：每张卡平均托管的专家数。<code>EP8</code> 为 <code>32</code>，<code>EP256</code> 降为 <code>1</code>。</li>
+                <li><strong><code>h · r̄</code> 与 <code>(E/EP − 1) · r<sub>other</sub></code></strong>：分子是“最忙卡”收到的总行数——由 1 个热点专家（平均行数 <code>r̄</code> 乘倍率 <code>h</code>）加上同卡剩下 <code>E/EP − 1</code> 个冷门专家组成。</li>
+                <li><strong><code>nk / EP</code></strong>：分母是理想绝对均衡时每卡应分的平均行数（<code>n</code> token × 每 token 选 <code>k</code> 专家 ÷ 卡数 <code>EP</code>）。<code>EP256</code> 时同卡冷专家数为 <code>0</code>，<code>moe_lb</code> 直接裸奔等于 <code>h = 4.0×</code>。</li>
               </ul>
             </FormulaDetailFold>
           </FormulaStepCard>
@@ -582,10 +596,11 @@ N_{\mathrm{pay}} &= \left\lceil \frac{c\alpha + (c W_e / B_{\mathrm{link}})}{\De
             summary="先核查每卡是否装得下冗余权重；再看热点能持续多少批——若热点 10 批就飘走，跨机 23 批才回本的做法反而亏本！"
             liveStrip={<span>{`当前 ${copyMode === 'nvlink' ? 'NVLink' : 'CX-7'}：${payCur.prepMs.toFixed(3)} ms ÷ ${payCur.savePerBatchMs.toFixed(3)} ms → ${payCur.paybackBatches} 批`}</span>}
           >
-            <FormulaDetailFold title="为什么必须把“统计窗口”和“重排周期”拆开？">
-              <ul>
-                <li>统计窗口短（<code>100</code> 或 <code>1,000</code> 步）：负载刚漂移就能立刻察觉。</li>
-                <li>重排周期长（<code>1,000</code> 或 <code>10,000</code> 步）：把搬运权重的开销摊薄到足够多批里，避免来回折腾抖动。</li>
+            <FormulaDetailFold title="符号与双时间尺度：为何把“统计窗口”和“重排周期”拆开？">
+              <ul className="formula-sym-list">
+                <li><strong>分子 <code>cα + cW<sub>e</sub>/B<sub>link</sub></code></strong>：一次复制 <code>c</code> 份热点专家权重 <code>W<sub>e</sub></code> 的总搬运门票（固定启动延迟 <code>α</code> + 数据传输时长），除以分母每批稳态省下的时间 <code>Δt<sub>batch</sub></code>，再用 <code>⌈·⌉</code> 向上取整得出最少回本批数。</li>
+                <li><strong>短统计窗口（<code>100–1,000</code> 步）</strong>：负责敏锐发现流量漂移，及时掌握最新热点分布。</li>
+                <li><strong>长重排周期（<code>1,000–10,000</code> 步）</strong>：确保搬运成本能摊薄到足够多批次里，避免热点刚搬过去又移走导致无效抖动。</li>
               </ul>
             </FormulaDetailFold>
           </FormulaStepCard>

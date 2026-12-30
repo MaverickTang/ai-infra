@@ -35,13 +35,26 @@ export default function PlacementAndRlSchedStep() {
           把轻量化沙箱拼进多机共享集群后，三个调度陷阱立刻冒头：GPU 与 CPU 碎片错位（迁走 8 核任务整理能比干等快 <strong>8 秒</strong>）、6 个 rollout 实例并发拉权重挤爆发送端 200G 出口（<strong>3.93 s</strong>）、以及用总体均值误判长尾验证任务（已跑 10s 的任务其实还剩 <strong>90.0 s</strong>）。
         </p>
         <div className="step-lead-meta">
-          <span>术语速记：<code>SMT</code>（同步多线程/超线程）让两个线程共享同一物理核；<code>SCHED_IDLE</code> 是 Linux 最低优先级调度类，但挡不住同核兄弟线程争抢；<code>core scheduling</code> 禁止高低优任务同住一个物理核；<code>DistRS</code> 是按条件分布估计剩余时间的 RL 调度器。</span>
+          <span><code>SMT</code>（Simultaneous Multithreading，同步多线程/超线程）</span>
+          <span><code>SCHED_IDLE / core scheduling</code>（Linux 最低优先级调度类 / 禁止高低优同核）</span>
+          <span><code>DistRS</code>（Distribution-aware RL Scheduler，按条件分布估剩余时间的调度器）</span>
+        </div>
+      </div>
+
+      <div className="explain-grid">
+        <div className="explain-card">
+          <strong style={{ color: '#eab354' }}>底层原理：碎片、出口与幸存者偏差</strong>
+          <p>异构资源混跑极易产生“GPU 空着但被 8 核小任务挡路”的碎片；多实例同时向同一个源站拉权重，瓶颈会从各自接收卡切到唯一发送总出口；更反直觉的是长尾任务——如果 9 条只要 1s、1 条要 100s，活过 10s 的任务<strong>100% 就是那条 100s 怪兽</strong>，拿总体均值去减只会严重低估。</p>
+        </div>
+        <div className="explain-card">
+          <strong style={{ color: '#52d1a0' }}>破局机制与工程代价</strong>
+          <p>对碎片用轻量迁移腾出整台多卡节点（多花 4s 迁移换回省 12s 干等）；对同核 CPU 干扰要打开 Linux <code>core scheduling</code>（把干扰延迟从 +45% 压到 +17%），或将 Agent 循环隔离到独立 CPU 节点；对长尾验证任务则改用条件期望 <code>E[S−e|S&gt;e]</code> 调度。</p>
         </div>
       </div>
 
       {/* Lab A: Placement & SMT */}
       <div className="panel-box">
-        <div className="mono panel-kicker">实验 A · 例 11-3 碎片整理三方案对比 & SMT 同核干扰隔离</div>
+        <div className="mono panel-kicker">机制拆解 · 例 11-3 碎片整理三方案对比 & SMT 同核干扰隔离</div>
         <div className="sub-toolbar">
           {PLACEMENT_OPTIONS.map((p) => (
             <button
@@ -325,10 +338,14 @@ export default function PlacementAndRlSchedStep() {
 
       {/* Lab B: Ex 11-4 Rollout Egress & DistRS Conditional Remaining Time */}
       <div className="panel-box">
-        <div className="mono panel-kicker">实验 B · 例 11-4 共享出口权重分发（16.38 GB/份） & DistRS 条件剩余时间</div>
-        <div className="vlm-slider-row">
-          <span className="mono">{`同时分发临时 rollout 实例数：${rolloutN} 个（总流量 ${eg.totalGB.toFixed(1)} GB · 瓶颈：${eg.bottleneck}）`}</span>
-          <input type="range" min="1" max="12" step="1" value={rolloutN} onChange={(e) => setRolloutN(Number(e.target.value))} />
+        <div className="mono panel-kicker">瓶颈定位 · 例 11-4 共享出口权重分发（16.38 GB/份） & DistRS 条件剩余时间</div>
+        <div className="sub-toolbar" style={{ marginBottom: 8 }}>
+          <span className="mono" style={{ fontSize: '0.72rem', color: 'var(--ink-subtle)' }}>{`并发 rollout 实例数：${rolloutN} 个（总 ${eg.totalGB.toFixed(1)} GB · ${eg.bottleneck}）`}</span>
+          {[1, 4, 6, 12].map((n) => (
+            <button key={n} type="button" className={`seg-btn ${rolloutN === n ? 'active' : ''}`} onClick={() => setRolloutN(n)}>
+              {`${n} 个`}
+            </button>
+          ))}
         </div>
         <div className="vlm-kpi-grid" style={{ marginBottom: 14 }}>
           <div className="vlm-kpi">
@@ -374,8 +391,12 @@ T_{\mathrm{all}} &\ge \max\left(\frac{W}{B_{\mathrm{rx}}},\ \frac{nW}{B_{\mathrm
 \end{aligned}`}
             summary="实例少时卡在接收端 50G 网卡（2.62s）；n 超过 4 时发送端 200G 总出口立刻成为瓶颈，线性拉长等待。"
           >
-            <FormulaDetailFold title="拐点 n = 4 是怎么算出来的？" tag="瓶颈切换" tone="#eab354" defaultOpen={false}>
-              <p>令两项相等：<code>W / B_rx = nW / B_tx</code>，约去权重大小 <code>W</code> 得 <code>n = B_tx / B_rx = 200 / 50 = 4</code>。超过 4 个实例同时拉权重，瓶颈就从每台接收卡转移到唯一发送出口。</p>
+            <FormulaDetailFold title="符号逐项拆解：拐点 n = 4 是怎么算出来的？" tag="瓶颈切换" tone="#eab354" defaultOpen={false}>
+              <ul className="formula-sym-list">
+                <li><strong><code>W / B_rx</code></strong>：单份权重字节数 <code>W = 16.38 GB</code> 除以单台接收网卡带宽 <code>B_rx = 50 Gb/s</code>（约 <code>6.25 GB/s</code>），是单实例接收物理下界 <code>2.62 s</code>。</li>
+                <li><strong><code>nW / B_tx</code></strong>：<code>n</code> 个并发实例要从同一发送端拉取总计 <code>nW</code> 字节，除以发送总出口带宽 <code>B_tx = 200 Gb/s</code>。</li>
+                <li><strong>令两项相等</strong>：约去 <code>W</code> 得 <code>n* = B_tx / B_rx = 4</code>。超过 4 个实例同时拉取，等待时间开始按实例数线性拉长。</li>
+              </ul>
             </FormulaDetailFold>
           </FormulaStepCard>
           <FormulaBridge>
@@ -390,8 +411,12 @@ T_{\mathrm{all}} &\ge \max\left(\frac{W}{B_{\mathrm{rx}}},\ \frac{nW}{B_{\mathrm
             tex={String.raw`E[S - e \mid S > e]`}
             summary="一旦活过 1 秒，9 条短任务全排除掉了——幸存下来的 100% 是那条 100 秒怪兽任务！"
           >
-            <FormulaDetailFold title="Naive 均值估算为什么会错得离谱？" tag="条件概率" tone="#d4735e" defaultOpen={false}>
-              <p>普通均值 <code>10.9 s</code> 混进了 90% 的 1 秒短任务；而竖线 <code>| S &gt; e</code> 代表“已经确认它跑了 <code>e=10 s</code> 还没结束”，此时短任务已全部出局，剩余分布只剩下 <code>100 − 10 = 90.0 s</code>。</p>
+            <FormulaDetailFold title="符号与条件概率：Naive 均值估算为什么会错得离谱？" tag="条件概率" tone="#d4735e" defaultOpen={false}>
+              <ul className="formula-sym-list">
+                <li><strong><code>S</code> 与 <code>e</code></strong>：<code>S</code> 是任务真实总时长随机变量，<code>e</code> 是当前已经跑掉的秒数（<code>10 s</code>），<code>S − e</code> 就是真正还要等的时间。</li>
+                <li><strong>竖线 <code>| S &gt; e</code></strong>：表示“已知它活过 <code>10 s</code> 还没完成”这个新事实。9 条 <code>1 s</code> 短任务已被彻底排除，样本空间只剩那条 <code>100 s</code> 长尾。</li>
+                <li><strong>偏差量级</strong>：Naive 均值（<code>10.9 − 10 = 0.9 s</code>）比真实剩余（<code>100 − 10 = 90.0 s</code>）少算了整整 <strong><code>100×</code></strong>！</li>
+              </ul>
             </FormulaDetailFold>
           </FormulaStepCard>
         </div>

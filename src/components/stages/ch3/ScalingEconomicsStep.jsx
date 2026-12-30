@@ -65,16 +65,28 @@ export default function ScalingEconomicsStep({ onJumpChapter }) {
 
       {/* Main Lab A: Lifecycle Cost Crossover SVG */}
       <div className="panel-box">
-        <div className="mono panel-kicker">交互实验 · 方案 A（大而浅训）vs 方案 B（小而猛训）全生命周期成本交叉图</div>
+        <div className="mono panel-kicker">成本曲线 · 方案 A（大而浅训）vs 方案 B（小而猛训）全生命周期成本交叉图</div>
 
         <div className="stage-grid-3">
-          <div className="vlm-slider-row">
-            <span className="mono">{`多烧训练费 ΔC₀：$${extraTrainM.toFixed(1)}M`}</span>
-            <input type="range" min="1" max="10" step="0.5" value={extraTrainM} onChange={(e) => setExtraTrainM(Number(e.target.value))} />
+          <div className="ctrl-row" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 4 }}>
+            <span className="mono ctrl-label">{`多烧训练费 ΔC₀：$${extraTrainM.toFixed(1)}M`}</span>
+            <div className="ctrl-pills">
+              {[2, 4, 6, 10].map((v) => (
+                <button key={v} type="button" className={`seg-btn ${extraTrainM === v ? 'active' : ''}`} onClick={() => setExtraTrainM(v)}>
+                  {`$${v}M`}
+                </button>
+              ))}
+            </div>
           </div>
-          <div className="vlm-slider-row">
-            <span className="mono">{`每百万次省 Δc：$${savePer1M}`}</span>
-            <input type="range" min="20" max="110" step="10" value={savePer1M} onChange={(e) => setSavePer1M(Number(e.target.value))} />
+          <div className="ctrl-row" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 4 }}>
+            <span className="mono ctrl-label">{`每百万次省 Δc：$${savePer1M}`}</span>
+            <div className="ctrl-pills">
+              {[20, 50, 80, 110].map((v) => (
+                <button key={v} type="button" className={`seg-btn ${savePer1M === v ? 'active' : ''}`} onClick={() => setSavePer1M(v)}>
+                  {`$${v}`}
+                </button>
+              ))}
+            </div>
           </div>
           <div className="vlm-slider-row">
             <span className="mono">{`累计调用 Q：${totalCallsB}B 次`}</span>
@@ -155,13 +167,25 @@ export default function ScalingEconomicsStep({ onJumpChapter }) {
       <div className="panel-box">
         <div className="mono panel-kicker">小工具 · GPU 小时（GPU Hours）与日历天数换算</div>
         <div className="stage-grid-2">
-          <div className="vlm-slider-row">
-            <span className="mono">{`总算力预算：${gpuHoursM.toFixed(1)}M GPU 小时`}</span>
-            <input type="range" min="0.2" max="5" step="0.2" value={gpuHoursM} onChange={(e) => setGpuHoursM(Number(e.target.value))} />
+          <div className="ctrl-row" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 4 }}>
+            <span className="mono ctrl-label">{`总算力预算：${gpuHoursM.toFixed(1)}M GPU 小时`}</span>
+            <div className="ctrl-pills">
+              {[0.4, 1.0, 2.0, 5.0].map((v) => (
+                <button key={v} type="button" className={`seg-btn ${Math.abs(gpuHoursM - v) < 0.01 ? 'active' : ''}`} onClick={() => setGpuHoursM(v)}>
+                  {`${v}M`}
+                </button>
+              ))}
+            </div>
           </div>
-          <div className="vlm-slider-row">
-            <span className="mono">{`并行卡数 n_GPU：${numGpus} 张`}</span>
-            <input type="range" min="100" max="4000" step="100" value={numGpus} onChange={(e) => setNumGpus(Number(e.target.value))} />
+          <div className="ctrl-row" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 4 }}>
+            <span className="mono ctrl-label">{`并行卡数 n_GPU：${numGpus} 张`}</span>
+            <div className="ctrl-pills">
+              {[256, 1000, 2000, 4000].map((v) => (
+                <button key={v} type="button" className={`seg-btn ${numGpus === v ? 'active' : ''}`} onClick={() => setNumGpus(v)}>
+                  {`${v}`}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
         <div className="lens-explain" style={{ marginTop: 10 }}>

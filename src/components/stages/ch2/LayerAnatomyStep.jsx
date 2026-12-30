@@ -85,9 +85,20 @@ export default function LayerAnatomyStep() {
           第 1 章把模型当整块黑盒用 <code>2BN</code> 估粗账，看不出几十亿参数躲在哪一层，也漏掉了随对话长度暴涨的<strong>注意力打分</strong>。把单层拆开，就能一眼看清 <strong>78.3% 参数压在 FFN</strong>，而读题时因果掩码让 8,192 个词不像 RNN 那样排队串行，可以一口气并行算完。
         </p>
         <div className="step-lead-meta">
-          <span><code>Attention（注意力）</code>= 翻看前文、找词间指代关系</span>
-          <span><code>FFN（前馈网络）</code>= 每个词独立做深度特征变换</span>
-          <span><code>RNN（循环神经网络）</code>= 必须等上一词算完的串行老架构</span>
+          <span><code>Attention</code>（自注意力：翻看前文找词间关系）/ <code>FFN</code>（Feed-Forward Network，前馈网络）</span>
+          <span><code>SwiGLU</code>（门控线性单元激活）/ <code>RMSNorm</code>（均方根归一化）</span>
+          <span><code>RNN</code>（Recurrent Neural Network，必须串行排队的老架构）</span>
+        </div>
+      </div>
+
+      <div className="explain-grid">
+        <div className="explain-card">
+          <strong style={{ color: '#7ab3f8' }}>底层原理：78.3% 权重躲在哪里？</strong>
+          <p>把 <code>Qwen3-8B</code> 单层剖开：QKV 与输出投影仅占 <code>21.7%</code>，而 FFN 前馈层（三个大矩阵 <code>gate / up / down</code>）独揽 <strong><code>78.3%</code></strong> 参数。因此逐字生成（Decode）时，搬运时间的大头几乎全花在搬运 FFN 权重上。</p>
+        </div>
+        <div className="explain-card">
+          <strong style={{ color: '#eab354' }}>破局机制与工程代价</strong>
+          <p>Transformer 相比 RNN 的杀手锏是<strong>因果掩码并行</strong>：读题（Prefill）时 8,192 个词可以一口气拼成大矩阵喂给 Tensor Core；但代价是自注意力打分随序列长度 <code>P</code> 呈<strong>平方级</strong>增长，上下文越长注意力占比越高。</p>
         </div>
       </div>
 
@@ -257,9 +268,15 @@ export default function LayerAnatomyStep() {
             <span className="mono">{`本次输入 P：${P} tok`}</span>
             <input type="range" min="1" max="8192" step="1" value={P} onChange={(e) => { setPreset('custom'); setP(Number(e.target.value)); }} />
           </div>
-          <div className="vlm-slider-row">
-            <span className="mono">{`已有历史 S：${S} tok`}</span>
-            <input type="range" min="0" max="32768" step="512" value={S} onChange={(e) => { setPreset('custom'); setS(Number(e.target.value)); }} />
+          <div className="ctrl-row" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 4 }}>
+            <span className="mono ctrl-label">{`已有历史 S：${S} tok`}</span>
+            <div className="ctrl-pills">
+              {[0, 2048, 8192, 32768].map((sv) => (
+                <button key={sv} type="button" className={`seg-btn ${S === sv ? 'active' : ''}`} onClick={() => { setPreset('custom'); setS(sv); }}>
+                  {sv === 0 ? '0' : `${sv / 1024}K`}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
 

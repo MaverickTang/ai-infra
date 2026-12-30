@@ -68,13 +68,29 @@ export default function PdDisaggRatioStep() {
 
       <div className="step-lead" style={{ '--lead-tone': '#7ab3f8' }}>
         <p>
-          读长文（Prefill）吃算力，逐字吐（Decode）吃显存带宽；混跑在 <strong>4×A100 + 4×H20</strong> 上时，两类卡都在用短板拖后腿，吞吐卡死在 <strong>3.02 req/s</strong>。拆成 P 池（A100）和 D 池（H20）再经链路交接 KV 快照后，同一批卡能拉到 <strong>4.55 req/s（1.51×）</strong>——拖动下方滑块亲自看三段木桶怎么挪瓶颈。
+          读长文（Prefill）吃算力，逐字吐（Decode）吃显存带宽；混跑在 <strong>4×A100 + 4×H20</strong> 上时，两类卡都在用短板拖后腿，吞吐卡死在 <strong>3.02 req/s</strong>。拆成 P 池（A100）和 D 池（H20）再经链路交接 KV 快照后，同一批卡能拉到 <strong>4.55 req/s（1.51×）</strong>——切换下方配比与链路亲自看三段木桶怎么挪瓶颈。
         </p>
+        <div className="step-lead-meta">
+          <span><code>PD 分离</code>（Prefill-Decode Disaggregation，预填充与解码池解耦）</span>
+          <span><code>GQA / MLA</code>（Grouped-Query / Multi-Head Latent Attention，分组查询 / 多头潜在注意力）</span>
+          <span><code>μ</code> = 单池每秒处理请求上限（req/s）</span>
+        </div>
+      </div>
+
+      <div className="explain-grid">
+        <div className="explain-card">
+          <strong style={{ color: '#7ab3f8' }}>底层原理：为什么混跑会让两类卡都干等？</strong>
+          <p>读长文（Prefill）一次处理上千个 token，算力单元满载但带宽绰绰有余；逐字吐（Decode）每步只算 1 个 token，却要把整份权重与历史 KV（Key-Value 键值缓存）全读一遍，带宽跑满而算力闲置。强行混跑在同一批卡上，就像让卡车和跑车轮流拉货、轮流飙车，谁都被短板卡住。</p>
+        </div>
+        <div className="explain-card">
+          <strong style={{ color: '#52d1a0' }}>破局机制与工程代价</strong>
+          <p>把高算力的 A100 划成 P 池专吃长文，把高带宽的 H20 划成 D 池专吐新词，吞吐立刻从 <code>3.02</code> 跳到 <code>4.55 req/s</code>。新代价是 P 池算完必须把 KV 快照跨网交接给 D 池——若网线太慢或用未压缩的 GQA，交接链路会变成新的最矮木板；而同构卡强拆 PD 换的是延迟隔离，并非白捡吞吐。</p>
+        </div>
       </div>
 
       {/* Interactive 8-card allocator */}
       <div className="panel-box">
-        <div className="mono panel-kicker">实验 A · 8 卡异构池分配器（4×A100 80G + 4×H20 96G · Qwen3-8B）</div>
+        <div className="mono panel-kicker">原理图解 · 8 卡异构池切分（4×A100 80G + 4×H20 96G · Qwen3-8B）</div>
         <div className="sub-toolbar">
           {PD_WORKLOAD_PRESETS.map((p) => (
             <button
@@ -106,13 +122,21 @@ export default function PdDisaggRatioStep() {
           </button>
         </div>
 
-        <div className="vlm-slider-row" style={{ marginTop: 10 }}>
-          <span className="mono">{`划给 Prefill 的 A100：${a100P} / 4 张（其余 ${4 - a100P} 张做 Decode）`}</span>
-          <input type="range" min="0" max="4" step="1" value={a100P} onChange={(e) => setA100P(Number(e.target.value))} />
-        </div>
-        <div className="vlm-slider-row">
-          <span className="mono">{`划给 Prefill 的 H20：${h20P} / 4 张（其余 ${4 - h20P} 张做 Decode）`}</span>
-          <input type="range" min="0" max="4" step="1" value={h20P} onChange={(e) => setH20P(Number(e.target.value))} />
+        <div className="sub-toolbar" style={{ marginTop: 10, marginBottom: 4 }}>
+          <span className="mono" style={{ fontSize: '0.72rem', color: 'var(--ink-subtle)' }}>拓扑配比预设：</span>
+          {[
+            { id: 'direct', label: '直连 PD (4A P + 4H D)', a: 4, h: 0 },
+            { id: 'swap', label: '反配踩坑 (4H P + 4A D)', a: 0, h: 4 },
+            { id: 'allp', label: '偏 P 重配 (4A+3H P)', a: 4, h: 3 },
+            { id: 'bal', label: '双池均衡 (2A P + 2H P)', a: 2, h: 2 },
+          ].map((p) => {
+            const on = a100P === p.a && h20P === p.h;
+            return (
+              <button key={p.id} type="button" className={`seg-btn ${on ? 'active' : ''}`} onClick={() => { setA100P(p.a); setH20P(p.h); }}>
+                {p.label}
+              </button>
+            );
+          })}
         </div>
 
         {/* Visual slot board */}
@@ -205,7 +229,7 @@ export default function PdDisaggRatioStep() {
 
       {/* Throughput Comparison Bars */}
       <div className="panel-box">
-        <div className="mono panel-kicker">实验 B · 混布 / 反配 / 当前三段木桶能力对比（到达率目标线 λ = 3.5 req/s）</div>
+        <div className="mono panel-kicker">木桶对比 · 混布 / 反配 / 当前三段能力上限（到达率目标线 λ = 3.5 req/s）</div>
         <div className="ch4-bar-list">
           {barRows.map((row) => (
             <div key={row.label} className="ch4-bar-row">
@@ -262,11 +286,11 @@ export default function PdDisaggRatioStep() {
             }
           >
             <FormulaDetailFold title="符号与运算意义逐项拆解">
-              <ul>
-                <li><code>n<sub>A,P</sub> / t<sub>P,A</sub></code>：A100 在 Prefill 池有几张，除以单张 A100 跑完一次 Prefill 的秒数（基准 8K 为 <code>0.856 s</code>），得到这组 A100 每秒能完成几个 Prefill。</li>
-                <li><code>+</code>（两类卡能力相加）：池内不同卡并行接单，每秒吞吐直接相加。</li>
-                <li><code>B_net / V_KV</code>：网线有效字节率除以单请求 KV 快照字节数（GQA 为 <code>1.208 GB</code>），得出“网线每秒最多运几单”。</li>
-                <li><code>min(...)</code>：串联流水线没有哪一段能跳过，最慢的那一段卡死全系统上限。</li>
+              <ul className="formula-sym-list">
+                <li><strong><code>n<sub>A,P</sub>, n<sub>H,P</sub></code> / <code>t<sub>P,A</sub>, t<sub>P,H</sub></code></strong>：分别是 Prefill 池里 A100、H20 的卡数，以及单卡跑完 1 次 8K Prefill 的秒数（基准 A100 约 <code>0.856 s</code>）。<strong>相除</strong>得单类卡每秒完成几单，<strong>相加</strong>得整个 P 池并行总能力 <code>μ<sub>P</sub></code>。</li>
+                <li><strong><code>μ<sub>D</sub></code></strong>：Decode 池同理，把 A100/H20 的吐字吞吐相加（H20 显存带宽高，单卡吐字更快）。</li>
+                <li><strong><code>B<sub>net</sub> / V<sub>KV</sub></code></strong>：跨池链路有效字节率除以单请求 KV 快照体积（GQA 为 <code>1.208 GB</code>），得出网线每秒最多交接几单。</li>
+                <li><strong><code>min(·)</code></strong>：请求必须依次走完 P 池 → 网络交接 → D 池三段，任一段堵住都会卡死整条流水线，所以整体吞吐取三者最小值。</li>
               </ul>
             </FormulaDetailFold>
           </FormulaStepCard>
@@ -290,9 +314,9 @@ T_{\mathrm{handoff}} &= \alpha + \frac{V_{\mathrm{KV}}}{B_{\mathrm{net}}}
             }
           >
             <FormulaDetailFold title="为什么换成 MLA 后链路门槛直接减半？" tag="交接拆解" tone="#eab354" defaultOpen={false}>
-              <ul>
-                <li><strong>α</strong>：网络发包与建连的固定延迟（约 <code>5 μs</code>），在传输上百 MiB 时几乎可忽略，但在 10 GbE 或小 batch 下会被放大。</li>
-                <li><strong>V<sub>KV</sub> / B<sub>net</sub></strong>：GQA 每份 8K KV 快照约 <code>1.125 GiB</code>（走 200 GbE 需 <code>48.3 ms</code>），MLA 压成低秩潜变量仅 <code>549 MiB</code>（<code>23.0 ms</code>），让链路每秒能交接的请求数直接翻倍。</li>
+              <ul className="formula-sym-list">
+                <li><strong><code>α</code>（固定启动开销）</strong>：RDMA（远程直接内存访问）发包、建连与同步的固定延迟（约 <code>5 μs</code>），传上百 MiB 时几乎可忽略，但在小包或低速链路下占比上升。</li>
+                <li><strong><code>V<sub>KV</sub> / B<sub>net</sub></code>（传输时间）</strong>：字节量 ÷ 带宽。GQA 每份 8K KV 快照约 <code>1.125 GiB</code>（走 200 GbE 需 <code>48.32 ms</code>）；MLA 将其压成低秩潜变量仅 <code>549 MiB</code>（<code>23.03 ms</code>），<strong>相加</strong>后交接耗时与所需带宽门槛双双减半。</li>
               </ul>
             </FormulaDetailFold>
           </FormulaStepCard>

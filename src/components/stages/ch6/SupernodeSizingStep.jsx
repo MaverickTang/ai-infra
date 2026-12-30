@@ -57,7 +57,7 @@ export default function SupernodeSizingStep({ onJumpChapter }) {
 
       {/* Lab A: 4xTP2 vs 1xTP8 */}
       <div className="panel-box">
-        <div className="mono panel-kicker">实验 A · 8×H100 服务 4 路 128K 会话（截止期限 SLO ≤ 130 ms）</div>
+        <div className="mono panel-kicker">机制拆解 · 8×H100 服务 4 路 128K 会话（截止期限 SLO ≤ 130 ms）</div>
         <div className="sub-toolbar">
           {INSTANCE_SPLIT_COMPARE.map((s) => (
             <button key={s.id} type="button" className={`seg-btn ${splitId === s.id ? 'active' : ''}`} onClick={() => setSplitId(s.id)}>
@@ -227,7 +227,7 @@ export default function SupernodeSizingStep({ onJumpChapter }) {
 
       {/* Lab B: V4.1 Flash Inverted-U Scaling Curve */}
       <div className="panel-box">
-        <div className="mono panel-kicker">实验 B · V4.1 Flash（200K 上下文，稀疏权重 491.9 GB）单卡吞吐倒 U 曲线</div>
+        <div className="mono panel-kicker">机制拆解 · V4.1 Flash（200K 上下文，稀疏权重 491.9 GB）单卡吞吐倒 U 曲线</div>
         <div className="sub-toolbar">
           {V41_FLASH_SCALING.map((r) => (
             <button key={r.gpus} type="button" className={`seg-btn ${focusGpu === r.gpus ? 'active' : ''}`} onClick={() => setFocusGpu(r.gpus)}>

@@ -38,11 +38,27 @@ export default function WirelessMultipathStep() {
         <p>
           最后几米无线接入藏着三个容易算漏的约束：OFDM 每次交换自带 <strong>94 μs 固定空口开销</strong>，把 ACK 数量减半就能省出 <strong>2.06 秒</strong>；双网分流一旦汇入 <code>24 Mbit/s</code> 共同出口就加不到 30；而共同端点故障 <code>q = 2%</code> 会直接抹平双网备份（总失败率从 <code>0.50%</code> 跳到 <strong>2.49%</strong>）。
         </p>
+        <div className="step-lead-meta">
+          <span><code>OFDM</code>（Orthogonal Frequency-Division Multiplexing，正交频分复用）</span>
+          <span><code>ACK</code>（Acknowledgement，无线确认小帧）</span>
+          <span><code>Failure Domain</code>（故障域：两条路径共用的单点节点或出口）</span>
+        </div>
+      </div>
+
+      <div className="explain-grid">
+        <div className="explain-card">
+          <strong style={{ color: '#b497f8' }}>底层原理：为何无线速率标得高，实测却跑不满？</strong>
+          <p>Wi-Fi 是所有设备轮流抢占的共享空口：每发一个数据包，都要先付 <code>94 μs</code> 退避与前导固定开销，收包方还要回一个 <code>134 μs</code> 低速 ACK 确认帧。大量小包交互会把宝贵的空口时间切成碎片；更坑的是所谓“双网冗余”，只要两端共接同一台路由器或云端网关，单点故障 <code>q</code> 就会同时掐断两条路。</p>
+        </div>
+        <div className="explain-card">
+          <strong style={{ color: '#52d1a0' }}>破局机制与工程代价</strong>
+          <p>空口端通过<strong>帧聚合与延迟/合并 ACK</strong>（每 2 包确认一次直接省 <code>2.06 s</code>）摊薄固定开销；多路径分流按各自带宽比例切分才能同时抵达；高可用设计必须先排查物理<strong>共同故障域</strong>——不消灭 <code>q</code>，加再多备份网卡也压不破 <code>1 − q</code> 的可用性天花板。</p>
+        </div>
       </div>
 
       {/* Lab A: Wireless OFDM Airtime */}
       <div className="panel-box">
-        <div className="mono panel-kicker">实验 A · 共享空口 OFDM54/6 交换开销（30,800 次数据交换）</div>
+        <div className="mono panel-kicker">物理规律 · 共享空口 OFDM54/6 交换开销（30,800 次数据交换）</div>
         <div className="sub-toolbar">
           <button type="button" className={`seg-btn ${!halfAck ? 'active' : ''}`} onClick={() => setHalfAck(false)}>
             每包即刻 ACK (13.43 s)
@@ -143,7 +159,7 @@ export default function WirelessMultipathStep() {
 
       {/* Lab B: Dual-Path Split & Failure Domain */}
       <div className="panel-box">
-        <div className="mono panel-kicker">实验 B · 双路径分流（20 + 10 Mbit/s 传 30 MB） & 共同端点故障率</div>
+        <div className="mono panel-kicker">拓扑瓶颈 · 双路径分流（20 + 10 Mbit/s 传 30 MB） & 共同端点故障率</div>
         <div className="sub-toolbar">
           <button type="button" className={`seg-btn ${!hasCommon ? 'active' : ''}`} onClick={() => setHasCommon(false)}>
             完全独立双路 (8.0 s)
@@ -292,8 +308,12 @@ T_{\mathrm{split}} &= \max\left(\frac{xS}{B_1},\ \frac{(1-x)S}{B_2}\right)
 \end{aligned}`}
             summary="让两路同时传完最省时（20 MB / 10 MB 各 8 秒），但若有共同出口则必须再取 max(8s, S/B_common)！"
           >
-            <FormulaDetailFold title="为什么两条路必须按带宽比例切分？" tag="负载均衡" tone="#7ab3f8" defaultOpen={false}>
-              <p>总完成时间取决于较慢的那条路。当 <code>xS/B<sub>1</sub> = (1−x)S/B<sub>2</sub></code> 时两路同时到达，没有谁干等；解出最优切分 <code>x = B<sub>1</sub> / (B<sub>1</sub>+B<sub>2</sub>)</code>。若有共同汇聚链路 <code>B_common</code>，整体吞吐上限永远不超过它。</p>
+            <FormulaDetailFold title="符号逐项拆解：为何两条路必须按带宽比例切分？" tag="负载均衡" tone="#7ab3f8" defaultOpen={false}>
+              <ul className="formula-sym-list">
+                <li><strong><code>xS / B_1</code> 与 <code>(1 − x)S / B_2</code></strong>：总数据量 <code>S = 30 MB</code> 按比例 <code>x</code> 和 <code>1 − x</code> 分给两条路，各自除以带宽得传输时间。</li>
+                <li><strong><code>max(·)</code> 与最优切分</strong>：总耗时由慢路决定；令两路相等解出 <code>x = B_1 / (B_1 + B_2) = 2/3</code>（即 <code>20 MB / 10 MB</code> 各跑 <code>8.0 s</code>）。</li>
+                <li><strong>共同瓶颈</strong>：若双路下游汇进 <code>24 Mbit/s</code> 共同出口，必须再与 <code>S / B_common = 10.0 s</code> 取最大值。</li>
+              </ul>
             </FormulaDetailFold>
           </FormulaStepCard>
           <FormulaBridge>
@@ -308,8 +328,12 @@ T_{\mathrm{split}} &= \max\left(\frac{xS}{B_1},\ \frac{(1-x)S}{B_2}\right)
             tex={String.raw`p_{\mathrm{fail}} = q + (1 - q)p_1 p_2`}
             summary="哪怕两条无线接入永不出错（p1=p2=0），只要共同端点故障率 q=2%，整体可用性还是卡死在 98%！"
           >
-            <FormulaDetailFold title="符号拆解：q 为什么是“硬天花板”？" tag="故障域" tone="#d4735e" defaultOpen={false}>
-              <p><code>q</code> 是两端共用的单点故障率（如同一台网关或同一个机房入口），一旦它挂掉（概率 <code>q</code>）双路同时断线；只有它正常（<code>1−q</code>）时，才需要两条独立链路 <code>p<sub>1</sub></code>、<code>p<sub>2</sub></code> 同时出错才会失败。</p>
+            <FormulaDetailFold title="符号逐项拆解：q 为何是双网备份的硬天花板？" tag="故障域" tone="#d4735e" defaultOpen={false}>
+              <ul className="formula-sym-list">
+                <li><strong><code>q</code>（共同端点故障率）</strong>：两端共用的路由器、基站或机房入口挂掉的概率——只要它挂（<code>2%</code>），双路瞬间同时断链。</li>
+                <li><strong><code>(1 − q) · p_1 · p_2</code></strong>：只有共同端点正常（<code>98%</code>）时，才需要两条独立链路 <code>p_1 = 10%</code>、<code>p_2 = 5%</code> <strong>同时</strong>断掉才会失败（<code>0.98 × 0.005 = 0.49%</code>）。</li>
+                <li><strong>两者相加</strong>：<code>2.00% + 0.49% = 2.49%</code>，比独立双路（<code>0.50%</code>）恶化近 5 倍！</li>
+              </ul>
             </FormulaDetailFold>
           </FormulaStepCard>
         </div>

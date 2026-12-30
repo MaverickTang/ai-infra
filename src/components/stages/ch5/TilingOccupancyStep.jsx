@@ -40,32 +40,40 @@ export default function TilingOccupancyStep() {
           HBM 又慢又费电，必须把大矩阵切成小块塞进片上 SMEM 反复复用；但切太大单个 SM 只能塞 1 块，切太小又会暴涨重读流量。判准不是硬凑 100% <strong>占用率（Occupancy）</strong>，而是看在途字节是否喂饱 <strong>Little 定律</strong>。
         </p>
         <div className="step-lead-meta">
-          <span><code>Grid → Block → Warp(32 线程) → Thread</code>= 软件任务分级派发</span>
-          <span><code>硬件映射</code>= Block 落到单个 SM 共享 SMEM，Thread 独占寄存器</span>
+          <span><code>SM</code>（Streaming Multiprocessor，流多处理器）/ <code>Warp</code>（32 线程锁步调度组）</span>
+          <span><code>SMEM</code>（Shared Memory，片上共享内存）/ <code>Occupancy</code>（驻留占用率）</span>
+          <span><code>Grid → Block → Warp → Thread</code> = 软件分级派发映射到硬件 SM 与寄存器</span>
         </div>
       </div>
 
       {/* Lab A: H100 SM 4D Quota + Little's Law */}
       <div className="panel-box">
-        <div className="mono panel-kicker">实验 A · H100 单 SM 四维资源木桶 & Little 定律覆盖检验</div>
+        <div className="mono panel-kicker">资源木桶 · H100 单 SM 四维资源木桶 & Little 定律覆盖检验</div>
 
-        <div className="stage-grid-2">
-          <div className="vlm-slider-row">
-            <span className="mono">{`每块线程数：${threadsPerBlock}（${threadsPerBlock / 32} Warps）`}</span>
-            <input type="range" min="128" max="512" step="64" value={threadsPerBlock} onChange={(e) => setThreadsPerBlock(Number(e.target.value))} />
-          </div>
-          <div className="vlm-slider-row">
-            <span className="mono">{`每线程寄存器：${regsPerThread} 个`}</span>
-            <input type="range" min="32" max="256" step="32" value={regsPerThread} onChange={(e) => setRegsPerThread(Number(e.target.value))} />
-          </div>
-          <div className="vlm-slider-row">
-            <span className="mono">{`每块共享内存：${smemKiB} KiB`}</span>
-            <input type="range" min="32" max="200" step="1" value={smemKiB} onChange={(e) => setSmemKiB(Number(e.target.value))} />
-          </div>
-          <div className="vlm-slider-row">
-            <span className="mono">{`每 Warp 挂起宽加载：${loadsPerWarp} 条 (512 B/条)`}</span>
-            <input type="range" min="1" max="6" step="1" value={loadsPerWarp} onChange={(e) => setLoadsPerWarp(Number(e.target.value))} />
-          </div>
+        <div className="sub-toolbar" style={{ marginBottom: 10 }}>
+          <span className="mono" style={{ fontSize: '0.72rem', color: 'var(--ink-subtle)' }}>典型 SM 配置：</span>
+          {[
+            { id: 'base', label: 'H100 基准 (256线程/128寄存器/96K)', t: 256, r: 128, s: 96 },
+            { id: 'hiocc', label: '高并发小块 (256/64/48K)', t: 256, r: 64, s: 48 },
+            { id: 'heavy', label: '重寄存器 (512/128/128K)', t: 512, r: 128, s: 128 },
+          ].map((p) => {
+            const on = threadsPerBlock === p.t && regsPerThread === p.r && smemKiB === p.s;
+            return (
+              <button
+                key={p.id}
+                type="button"
+                className={`seg-btn ${on ? 'active' : ''}`}
+                onClick={() => { setThreadsPerBlock(p.t); setRegsPerThread(p.r); setSmemKiB(p.s); }}
+              >
+                {p.label}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="vlm-slider-row">
+          <span className="mono">{`每 Warp 挂起宽加载：${loadsPerWarp} 条 (512 B/条)`}</span>
+          <input type="range" min="1" max="6" step="1" value={loadsPerWarp} onChange={(e) => setLoadsPerWarp(Number(e.target.value))} />
         </div>
 
         <div className="ch4-bar-list" style={{ marginTop: 12 }}>
@@ -227,7 +235,7 @@ export default function TilingOccupancyStep() {
 
       {/* Lab B: GEMM 32^2 vs 64^2 vs 128^2 */}
       <div className="panel-box">
-        <div className="mono panel-kicker">实验 B · GEMM 分块博弈（M=1024, K=4096, N=12288, k=32 · 理论下界 128 MiB）</div>
+        <div className="mono panel-kicker">物理权衡 · GEMM 分块博弈（M=1024, K=4096, N=12288, k=32 · 理论下界 128 MiB）</div>
 
         <div className="sub-toolbar">
           {[32, 64, 128].map((sz) => (

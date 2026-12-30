@@ -38,7 +38,7 @@ export default function MoeRoutingStep() {
 
       {/* Main Interactive Heatmap + 32x Proof */}
       <div className="panel-box">
-        <div className="mono panel-kicker">反直觉实验室 · Qwen3.6 单层 MoE（E=256 个专家，每词选 k_top=8，批大小 B=64，共 512 次分派）</div>
+        <div className="mono panel-kicker">反直觉拆解 · Qwen3.6 单层 MoE（E=256 个专家，每词选 k_top=8，批大小 B=64，共 512 次分派）</div>
 
         <div className="sub-toolbar">
           <button type="button" className={`seg-btn ${U === 8 ? 'active' : ''}`} onClick={() => setU(8)}>

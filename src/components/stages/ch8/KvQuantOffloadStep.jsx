@@ -65,7 +65,7 @@ export default function KvQuantOffloadStep() {
 
       {/* Lab A: KV Quant byte layout & Net save */}
       <div className="panel-box">
-        <div className="mono panel-kicker">实验 A · 32 个数值的字节布局 & q8_0 净省时 ΔT = ΔD/β − T_c</div>
+        <div className="mono panel-kicker">机制拆解 · 32 个数值的字节布局 & q8_0 净省时 ΔT = ΔD/β − T_c</div>
         <div className="ch4-bar-list">
           {KV_QUANT_FORMATS.map((f) => (
             <div key={f.id} className="ch4-bar-row">
@@ -98,7 +98,7 @@ export default function KvQuantOffloadStep() {
 
       {/* Lab B: Weight Offload & Decompression Threshold */}
       <div className="panel-box">
-        <div className="mono panel-kicker">实验 B · 卸载 9 份 FFN（2,592 MiB = 2.72 GB）的链路与缓冲账本</div>
+        <div className="mono panel-kicker">机制拆解 · 卸载 9 份 FFN（2,592 MiB = 2.72 GB）的链路与缓冲账本</div>
         <div className="sub-toolbar">
           <button type="button" className={`seg-btn ${linkGBs === 64 ? 'active' : ''}`} onClick={() => setLinkGBs(64)}>
             PCIe Gen5 x16 (64 GB/s)

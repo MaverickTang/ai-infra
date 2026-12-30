@@ -22,6 +22,14 @@ export default function RealCalibrationStep({ onJumpChapter }) {
     <div className="stage-stack">
       <Ch1FormulaLadder activeStage={6} />
 
+      <div className="step-lead step-lead-compact" style={{ '--lead-tone': '#63d48c' }}>
+        <div className="step-lead-meta">
+          <span><code>MFU</code>= Model FLOPs Utilization（模型算力利用率 = 有效计算 ÷ 峰值算力）</span>
+          <span><code>MBU</code>= Memory Bandwidth Utilization（显存带宽利用率 = 有效读写 ÷ 峰值带宽）</span>
+          <span><code>TPOT</code>= Time Per Output Token（逐字生成间隔延迟）</span>
+        </div>
+      </div>
+
       {/* Onion Diagnostic Lab */}
       <div className="panel-box">
         <div className="mono panel-kicker">真实破案现场 · Qwen3-8B (BF16, S=2048, B=1) @ RTX PRO 6000</div>

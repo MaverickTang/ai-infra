@@ -36,11 +36,27 @@ export default function WanBbrFecQueqiaoStep() {
         <p>
           跨地域广域网遇到 <strong>14% 随机丢包</strong>时，传统 TCP 把它误判为拥塞，速率一路砍到 <strong>0.155 Mbit/s</strong>（比真实可用带宽低 <strong>1,850×</strong>）。换用 <code>BBR</code> 直接测带宽后再补发 <strong>63 个 FEC 修复包（25.7%）</strong>，就能把 p99 重传尾巴从 <code>1.24 s</code> 压回 <strong>241 ms</strong>；而 Queqiao 实测也提醒我们，先把连接保活调优，大头差距其实是实现开销。
         </p>
+        <div className="step-lead-meta">
+          <span><code>BBR</code>（Bottleneck Bandwidth and Round-trip propagation time，谷歌拥塞控制算法）</span>
+          <span><code>FEC</code>（Forward Error Correction，前向纠错冗余包）</span>
+          <span><code>HOL / QUIC</code>（Head-of-Line Blocking 队头阻塞 / 基于 UDP 的多路复用协议 HTTP/3）</span>
+        </div>
+      </div>
+
+      <div className="explain-grid">
+        <div className="explain-card">
+          <strong style={{ color: '#d4735e' }}>底层原理：为何丢包会触发传统 TCP“自我阉割”？</strong>
+          <p>经典 TCP 默认“<strong>丢包 = 路由器塞车</strong>”，一看到丢包就把发送窗口减半。跨洋链路或无线电里的随机丢包其实根本不堵车，却照样触发 <code>1/√p</code> 断崖降速。更糟的是 HTTP/2 把多条流塞进同一条 TCP 连接，1 个图片包丢失就会卡住排在后面的语音流（队头阻塞 HOL）。</p>
+        </div>
+        <div className="explain-card">
+          <strong style={{ color: '#52d1a0' }}>破局机制与工程代价</strong>
+          <p><code>BBR</code> 不靠丢包猜拥塞，而是直接测真实带宽与最小 RTT；<code>FEC</code> 提前多发 25.7% 校验包，丢几个包也能本地直接还原，免去多轮 200 ms 的重传往返；<code>QUIC (HTTP/3)</code> 把图片和音频拆成独立流，音频 3 秒就先播放（省 4.0 s）。代价是多了校验包流量与接收端解码开销。</p>
+        </div>
       </div>
 
       {/* Lab A: Loss Rate Toggle — Mathis vs BBR Retransmit vs Adaptive FEC */}
       <div className="panel-box">
-        <div className="mono panel-kicker">实验 A · 跨地域链路 Irvine→贵阳（RTT 0.2s · 容量膝点 333 Mbit/s · 354,640 B）</div>
+        <div className="mono panel-kicker">物理规律 · 跨地域链路 Irvine→贵阳（RTT 0.2s · 容量膝点 333 Mbit/s · 354,640 B）</div>
         <div className="sub-toolbar">
           <button type="button" className={`seg-btn ${lossPct === 14 ? 'active' : ''}`} onClick={() => setLossPct(14)}>
             高随机丢包 14% (FEC +25.7%)
@@ -198,7 +214,7 @@ export default function WanBbrFecQueqiaoStep() {
 
       {/* Lab B: Queqiao Real Comparison & QUIC HOL */}
       <div className="panel-box">
-        <div className="mono panel-kicker">实验 B · Queqiao 固定 354,640 B 语音交替实测 & 多流队头阻塞 (HOL)</div>
+        <div className="mono panel-kicker">实测与阻塞 · Queqiao 固定 354,640 B 语音交替实测 & 多流队头阻塞 (HOL)</div>
         <div className="svg-wrap wide-scroll">
           <table className="vlm-compare-table compact-ledger">
             <thead>
@@ -305,10 +321,10 @@ B_{\mathrm{useful}} &\le \min\left(B_{\mathrm{path}},\ \frac{W}{R}\right)
 \end{aligned}`}
             summary="即使物理网线有 20 Mbit/s，只要发送窗口只有 64 KB、RTT 100 ms，有效速率就被锁死在 5.1 Mbit/s！"
           >
-            <FormulaDetailFold title="符号速查：W 和 R 分别是什么？" tag="符号拆解" tone="#7ab3f8" defaultOpen={false}>
-              <ul>
-                <li><code>W</code>（接收/拥塞窗口）：发送端在收到确认（ACK）之前，最多允许“悬在路上”未确认的字节数（本例 <code>64 KB = 512 Kbit</code>）。</li>
-                <li><code>R</code>（RTT，往返时延）：数据包从发出到收到确认的一个来回时间（本例 <code>0.1 s</code>）。一个来回最多发 <code>W</code>，所以窗口限速就是 <code>W / R</code>。</li>
+            <FormulaDetailFold title="符号逐项拆解：W 和 R 分别是什么？" tag="符号拆解" tone="#7ab3f8" defaultOpen={false}>
+              <ul className="formula-sym-list">
+                <li><strong><code>W</code>（接收/拥塞窗口）</strong>：发送端在收到 ACK（确认包）前最多允许“悬在路上”未确认的数据量（<code>64 KB = 512 Kbit</code>）。</li>
+                <li><strong><code>R</code>（RTT，往返时延）</strong>：数据包跑一个来回的时间（<code>0.1 s</code>）。每轮 RTT 最多送出 <code>W</code>，所以窗口限速 = <code>W / R = 5.1 Mbit/s</code>。</li>
               </ul>
             </FormulaDetailFold>
           </FormulaStepCard>
@@ -326,12 +342,12 @@ B_{\mathrm{TCP}} &\le \frac{\mathrm{MSS}}{R} \cdot \frac{C}{\sqrt{p}}
 \end{aligned}`}
             summary="前提是“丢包 = 拥塞”。一旦出现无线误码或跨洋随机丢包，就必须换 BBR 直接测带宽并按丢包率动态配 FEC。"
           >
-            <FormulaDetailFold title="符号速查：MSS、R、p、C 各代表什么？" tag="符号拆解" tone="#d4735e" defaultOpen={false}>
-              <ul>
-                <li><code>MSS</code>（Maximum Segment Size，最大报文段长度）：单个 TCP 包里能装的最大有效载荷字节数（以太网通常约 <code>1,460 B</code>）。</li>
-                <li><code>R</code>（RTT，往返时延）：跨洋本例为 <code>0.2 s</code>，分母越大吞吐越低。</li>
-                <li><code>p</code>（随机丢包率）：每个包丢失的概率（本例 <code>14% = 0.14</code> 或 <code>3.6% = 0.036</code>）；按平方根反比惩罚，丢包稍微升高速率就塌方。</li>
-                <li><code>C</code>（协议经验常数）：由确认机制（如是否延迟 ACK）与丢包分布决定的无量纲系数，标准推导常取约 <code>1.22</code>（<code>√(3/2)</code>）或 <code>0.87</code>。</li>
+            <FormulaDetailFold title="符号逐项拆解：MSS、R、p、C 各代表什么？" tag="符号拆解" tone="#d4735e" defaultOpen={false}>
+              <ul className="formula-sym-list">
+                <li><strong><code>MSS</code>（Maximum Segment Size，最大报文段长度）</strong>：单个 TCP 包里能装的最大载荷字节数（以太网通常约 <code>1,460 B</code>）。</li>
+                <li><strong><code>R</code>（RTT，往返时延）</strong>：跨洋本例为 <code>0.2 s</code>，分母越大吞吐越低。</li>
+                <li><strong><code>p</code>（随机丢包率）</strong>：每个包丢失的概率（<code>14%</code> 或 <code>3.6%</code>）；分母开平方 <code>√p</code> 惩罚丢包。</li>
+                <li><strong><code>C</code>（协议经验常数）</strong>：由确认机制与丢包分布决定的无量纲系数（常取 <code>1.22</code> 或 <code>0.87</code>）。</li>
               </ul>
             </FormulaDetailFold>
           </FormulaStepCard>

@@ -31,7 +31,7 @@ export default function FlashAttnOnlineStep() {
 
       {/* Lab A: Online Softmax Step-by-Step Toy Trace */}
       <div className="panel-box">
-        <div className="mono panel-kicker">实验 A · Online Softmax 逐块手算模拟器（3 个 KV 块，每块 2 个分数与标量 V）</div>
+        <div className="mono panel-kicker">原理模拟 · Online Softmax 逐块手算 trace（3 个 KV 块，每块 2 个分数与标量 V）</div>
         <div className="sub-toolbar">
           {[1, 2, 3].map((n) => (
             <button key={n} type="button" className={`seg-btn ${fedBlocks === n ? 'active' : ''}`} onClick={() => setFedBlocks(n)}>
@@ -63,7 +63,7 @@ export default function FlashAttnOnlineStep() {
 
       {/* Lab B: 99 KB Shared Memory (a, b) Tiling Tradeoff */}
       <div className="panel-box">
-        <div className="mono panel-kicker">实验 B · 99 KB 共享内存下的 (a, b) 分块对决（对照标准 Attention 1,032 MiB）</div>
+        <div className="mono panel-kicker">物理权衡 · 99 KB 共享内存下的 (a, b) 分块对决（对照标准 Attention 1,032 MiB）</div>
         <div className="sub-toolbar">
           {[1, 16, 32, 64, 96].map((b) => (
             <button key={b} type="button" className={`seg-btn ${bVal === b ? 'active' : ''}`} onClick={() => setBVal(b)}>

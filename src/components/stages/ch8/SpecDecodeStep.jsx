@@ -107,7 +107,7 @@ export default function SpecDecodeStep() {
 
       {/* Lab A: Speculative Decoding Acceptance & Query Budget */}
       <div className="panel-box">
-        <div className="mono panel-kicker">实验 A · 4 草稿 Token 几何级数与查询开销拐点（基准 Decode = 26.26 ms）</div>
+        <div className="mono panel-kicker">机制拆解 · 4 草稿 Token 几何级数与查询开销拐点（基准 Decode = 26.26 ms）</div>
         <div className="sub-toolbar">
           <button type="button" className={`seg-btn ${acceptProb === 0.25 ? 'active' : ''}`} onClick={() => setAcceptProb(0.25)}>
             低接受草稿 AAAA (a=0.25)
@@ -282,7 +282,7 @@ export default function SpecDecodeStep() {
 
       {/* Lab A2: 2-Symbol Lossless Accept/Reject + Residual Resampling Calculator */}
       <div className="panel-box">
-        <div className="mono panel-kicker">实验 A2 · 2 符号无损接受/拒绝 + [p−q]_+ 重采样计算器</div>
+        <div className="mono panel-kicker">机制拆解 · 2 符号无损接受/拒绝 + [p−q]_+ 重采样计算器</div>
         <div className="sub-toolbar">
           <button
             type="button"
@@ -307,15 +307,8 @@ export default function SpecDecodeStep() {
           </button>
         </div>
 
-        <div className="stage-grid-2">
-          <div className="vlm-slider-row">
-            <span className="mono">{`目标大模型 p(A)：${pA.toFixed(2)}（p(B)=${pB.toFixed(2)}）`}</span>
-            <input type="range" min="0.05" max="0.95" step="0.05" value={pA} onChange={(e) => setPA(Number(e.target.value))} />
-          </div>
-          <div className="vlm-slider-row">
-            <span className="mono">{`草稿模型 q(A)：${qA.toFixed(2)}（q(B)=${qB.toFixed(2)}）`}</span>
-            <input type="range" min="0.05" max="0.95" step="0.05" value={qA} onChange={(e) => setQA(Number(e.target.value))} />
-          </div>
+        <div className="mono" style={{ fontSize: '0.75rem', color: 'var(--ink-muted)', marginTop: 4 }}>
+          {`当前分布：目标 p(A)=${pA.toFixed(2)}, p(B)=${pB.toFixed(2)} ｜ 草稿 q(A)=${qA.toFixed(2)}, q(B)=${qB.toFixed(2)}`}
         </div>
 
         <div className="svg-wrap wide-scroll" style={{ marginTop: 10 }}>
@@ -433,7 +426,7 @@ export default function SpecDecodeStep() {
 
       {/* Lab B: Exercise 8-8 DSpark Optimal Verify Length */}
       <div className="panel-box">
-        <div className="mono panel-kicker">实验 B · 按把握决定验证长度（练习 8-8：t(k) = 200 + 40k μs）</div>
+        <div className="mono panel-kicker">机制拆解 · 按把握决定验证长度（练习 8-8：t(k) = 200 + 40k μs）</div>
         <div className="ch4-bar-list">
           {dspark.map((row) => {
             const isBest = row.k === bestK.k;

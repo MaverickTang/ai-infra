@@ -29,11 +29,26 @@ export default function RecoveryAndPlatformFinaleStep({ onJumpChapter }) {
         <p>
           有限重试树虽能把总成功率拉到 <strong>99.74%</strong>，但超时的失败分支照样烧钱，让 20s 期限下的“每按时成功成本”升至 <strong>0.0153 美元</strong>；模型间隔短于 <strong>G* = 2.16 s</strong> 时则不必折腾每轮重建。在例 11-9 代码修复平台里，工具只占 10% 时间，唯一既达标 24s 又装进 358 GiB 的方案是<strong>快速服务 + 每轮重建（21s · 180 GiB）</strong>。
         </p>
+        <div className="step-lead-meta">
+          <span><code>Amdahl 定律</code>（Amdahl's Law，整体加速上限由未优化部分占比决定）</span>
+          <span><code>SLO / SLA</code>（Service Level Objective / Agreement，服务等级目标与协议）</span>
+        </div>
+      </div>
+
+      <div className="explain-grid">
+        <div className="explain-card">
+          <strong style={{ color: '#d4735e' }}>底层原理：为何“总成功率 99.74%”会掩盖真实损失？</strong>
+          <p>重试与升级虽然能救回大部分失败任务，但每多试一次都在累加耗时和账单。只要某条“最终成功”的分支跑过了业务截止期限（比如 <code>20 s</code>），它对用户来说就是一次超时失败，但你仍然得为它付全款——分母变小、分子不变，单价自然往上飙。</p>
+        </div>
+        <div className="explain-card">
+          <strong style={{ color: '#63d48c' }}>破局机制与工程代价</strong>
+          <p>用<strong>Amdahl 定律</strong>把精力放在占比最大的时间段上：在代码修复平台里，工具执行仅占 <code>10%</code>，哪怕把它加速 2× 总耗时也只快 <code>1.05×</code>；真正决定 24s 生死与 358 GiB 内存上限的是占比 <code>90%</code> 的模型服务延迟与沙箱驻留策略。</p>
+        </div>
       </div>
 
       {/* Lab A: Ex 11-8 Retry Tree Evaluator */}
       <div className="panel-box">
-        <div className="mono panel-kicker">实验 A · 例 11-8 有限重试树（总期望成本 0.01456 美元 · 总通过 99.74%）</div>
+        <div className="mono panel-kicker">机制拆解 · 例 11-8 有限重试树（总期望成本 0.01456 美元 · 总通过 99.74%）</div>
         <div className="sub-toolbar">
           {[14, 18, 20, 22].map((d) => (
             <button key={d} type="button" className={`seg-btn ${deadlineS === d ? 'active' : ''}`} onClick={() => setDeadlineS(d)}>
@@ -243,7 +258,7 @@ export default function RecoveryAndPlatformFinaleStep({ onJumpChapter }) {
 
       {/* Lab B: Rebuild vs Keep Crossover G* = 2.16 s */}
       <div className="panel-box">
-        <div className="mono panel-kicker">实验 B · 轮间等待多短时“保留环境”反超“每轮重建”？（临界点 G* = 2.16 s）</div>
+        <div className="mono panel-kicker">物理权衡 · 轮间等待多短时“保留环境”反超“每轮重建”？（临界点 G* = 2.16 s）</div>
         <div className="vlm-slider-row">
           <span className="mono">{`模型等待间隔 G = ${gapS.toFixed(1)} s → 推荐策略：${rvk.winner}`}</span>
           <input type="range" min="0.5" max="9" step="0.5" value={gapS} onChange={(e) => setGapS(Number(e.target.value))} />
@@ -288,10 +303,11 @@ S &= \frac{1}{(1-f) + f/s}
 \end{aligned}`}
             summary="重试失败与超时的尝试照样花钱，全部计入分子 C_all；工具占比仅 10% 时把工具加速 2× 总提速只有 1.05×，必须改 90% 的模型调用（1.82×）！"
           >
-            <FormulaDetailFold title="为什么必须用“按时成功数”做分母？" tag="指标纠偏" tone="#d4735e" defaultOpen={false}>
-              <ul>
-                <li><code>C_all</code> 统计所有分支（包括首次失败、修复超时）的总账单。</li>
-                <li><code>N<sub>q,d</sub></code> 只数既通过质量检查 <code>q</code> 又在期限 <code>d</code> 内交卷的任务；一旦某条分支因超时作废，它的花销就会抬高每单真实成本。</li>
+            <FormulaDetailFold title="符号逐项拆解：为何必须用“按时成功数”做分母？" tag="指标纠偏" tone="#d4735e" defaultOpen={false}>
+              <ul className="formula-sym-list">
+                <li><strong><code>C_all</code>（总账单）</strong>：包括一次成功、修复后成功、升级后成功以及所有失败/超时分支花掉的每一分钱，一条都不能漏。</li>
+                <li><strong><code>N<sub>q,d</sub></code>（有效交付数）</strong>：只计数<strong>同时</strong>满足质量达标 <code>q</code> 和截止期限 <code>d</code> 的任务数。超时作废的分支从分母剔除，真实单价立刻升高。</li>
+                <li><strong>Amdahl <code>1 / [(1 − f) + f/s]</code></strong>：<code>f</code> 是被优化部分占总时间的比例，<code>s</code> 是该部分的加速倍数。<code>f = 0.1, s = 2</code> 时总加速仅 <code>1.05×</code>，必须先攻占大头 <code>f = 0.9</code> 的模型调用。</li>
               </ul>
             </FormulaDetailFold>
           </FormulaStepCard>

@@ -51,13 +51,26 @@ export default function CheckpointStragglerStep() {
           千卡集群连跑数周，故障与抖动不是例外而是日常：异步保存返回了不代表已经提交元数据，上传慢时仍可能白丢 <strong>30 秒进度</strong>；1024 卡平均每 <strong>7.9 小时</strong>挂一次，最优存档周期 <strong>τ* = 965 s</strong>；而单卡仅万分之一（<code>10<sup>-4</sup></code>）的主机抖动，在 8192 卡同步屏障上也会放大成 <strong>55.9%</strong> 步数受影响。
         </p>
         <div className="step-lead-meta">
-          <span>概念速记：表中的 <code>E[max]−μ (倍 σ)</code> 意思是“N 张独立随机抖动的卡里，最慢那张卡平均比平均值慢几个标准差”（卡越多，极值尾巴拉得越长）。这里的 Young-Daly 在第 7 章硬件 <code>MTBF</code> 故障率基础上，额外叠加了训练特有的 <code>λ_spike</code>（损失尖峰回滚率）。</span>
+          <span><code>MTBF</code>（Mean Time Between Failures，平均无故障时间）</span>
+          <span><code>Checkpoint</code>（训练快照：权重 + 优化器状态落盘）/ <code>Straggler</code>（掉队慢节点）</span>
+          <span><code>E[max]−μ</code>：N 张卡中最慢那张平均比均值慢几个标准差 σ</span>
+        </div>
+      </div>
+
+      <div className="explain-grid">
+        <div className="explain-card">
+          <strong style={{ color: '#b497f8' }}>底层原理：千卡集群为何“天天在修故障”？</strong>
+          <p>单卡寿命很长，但 <code>1024</code> 张卡串联在同一个同步训练任务里，只要坏 1 张全员都要重启——硬件故障率直接乘以 <code>N</code>，平均每 <code>7.9 小时</code> 就会挂一次。同样地，只要 1 张卡被操作系统后台任务抖动慢了一拍，其余 <code>8191</code> 张卡都得停在 AllReduce 屏障前干等。</p>
+        </div>
+        <div className="explain-card">
+          <strong style={{ color: '#52d1a0' }}>破局机制与工程代价</strong>
+          <p>保存频率太密浪费 I/O 带宽，太稀一旦掉卡白丢几十分钟进度，用 <strong>Young-Daly 公式</strong>就能求出两者之和的最低谷 <code>τ*</code>。工程上还会用异步快照把前台停顿压到 1 秒——但必须盯紧<strong>“上传完成并提交元数据”</strong>的时刻，否则接口早返回了、文件还在路上，掉卡照样回滚丢进度。</p>
         </div>
       </div>
 
       {/* Lab A: Async Checkpoint Upload Race & Young-Daly U-Curve */}
       <div className="panel-box">
-        <div className="mono panel-kicker">实验 A · 异步快照提交竞速（50 s 故障 · 前台均仅停 1 s） & Young-Daly 保存周期曲线</div>
+        <div className="mono panel-kicker">机制拆解 · 异步快照提交竞速（50 s 故障 · 前台均仅停 1 s） & Young-Daly 保存周期曲线</div>
 
         <div className="svg-wrap wide-scroll" style={{ marginTop: 6, marginBottom: 10 }}>
           <svg viewBox="0 0 740 148" width="100%" role="img" aria-label="异步Checkpoint上传赛跑时间轴（0到60秒，50秒故障点）">
@@ -285,7 +298,7 @@ export default function CheckpointStragglerStep() {
 
       {/* Lab B: Host OS Jitter & Straggler */}
       <div className="panel-box">
-        <div className="mono panel-kicker">实验 B · 掉队者最大值膨胀与主机 OS 抖动传染（单卡 p = 10^-4）</div>
+        <div className="mono panel-kicker">物理规律 · 掉队者最大值膨胀与主机 OS 抖动传染（单卡 p = 10^-4）</div>
         <div className="sub-toolbar">
           {[8, 48, 512, 1024, 8192].map((g) => (
             <button key={g} type="button" className={`seg-btn ${jitterGpus === g ? 'active' : ''}`} onClick={() => setJitterGpus(g)}>
@@ -341,11 +354,11 @@ L(\tau) &= \frac{c}{\tau} + (\lambda_{\mathrm{hw}} + \lambda_{\mathrm{spike}})\l
 \end{aligned}`}
             summary="存得太勤浪费带宽 (c/τ)，存得太稀故障丢太多 (λτ/2)，对 τ 求导令两项相等就是最省时间点。"
           >
-            <FormulaDetailFold title="第 7 章 vs 本章：多了哪一项故障源？" tag="跨章衔接" tone="#52d1a0" defaultOpen={false}>
-              <ul>
-                <li>第 7 章只计硬件故障率 <code>λ_hw = N / MTBF</code>（每卡独立掉线）。</li>
-                <li>本章训练系统额外加上 <code>λ_spike</code>（出现 loss 尖峰或 NaN 被迫手动回滚到旧快照的频率），两者都是“打断训练并重算 <code>τ/2</code> 进度”，直接相加即可。</li>
-                <li><code>c</code> 是单次保存的等效停顿成本，<code>r</code> 是重启恢复耗时（不随 <code>τ</code> 变化，求导后消掉）。</li>
+            <FormulaDetailFold title="符号逐项拆解：第 7 章 vs 本章多了哪一项故障源？" tag="跨章衔接" tone="#52d1a0" defaultOpen={false}>
+              <ul className="formula-sym-list">
+                <li><strong><code>c / τ</code></strong>：每次保存耗费的等效停顿成本 <code>c</code> 除以间隔 <code>τ</code>，代表花在“存快照”上的时间占比。</li>
+                <li><strong><code>λ_hw + λ_spike</code></strong>：硬件掉线率（<code>N / MTBF</code>）<strong>相加</strong>训练特有的 <code>λ_spike</code>（损失尖峰或 NaN 被迫手动回滚的频率），因为两者都打断训练并重算平均 <code>τ/2</code> 进度。</li>
+                <li><strong><code>r</code> 与最优 <code>τ*</code></strong>：<code>r</code> 是固定重启恢复耗时（不随 <code>τ</code> 变，求导后消掉）；令保存开销与重做开销相等，即得 <code>τ* = √(2c / λ_total)</code>。</li>
               </ul>
             </FormulaDetailFold>
           </FormulaStepCard>
@@ -364,8 +377,12 @@ p &\le 1 - 0.99^{1/N}
 \end{aligned}`}
             summary="卡数扩大 16 倍（512→8192），要保持同样的 1% 稳定性，允许的单卡抖动率 p 必须同步压小 16 倍！"
           >
-            <FormulaDetailFold title="为什么同步训练会被“最慢那 1 张卡”卡死？" tag="极值直觉" tone="#d4735e" defaultOpen={false}>
-              <p>每步 AllReduce 都要等全部 <code>N</code> 张卡到齐。单卡准时率是 <code>1 − p</code>，N 张独立卡<strong>全部准时</strong>的概率是 <code>(1 − p)<sup>N</sup></code>；只要有一张被 OS 后台抖动拖慢，全组 8191 张卡都得原地干等。</p>
+            <FormulaDetailFold title="符号与运算直觉：为何同步训练会被最慢 1 张卡卡死？" tag="极值直觉" tone="#d4735e" defaultOpen={false}>
+              <ul className="formula-sym-list">
+                <li><strong><code>(1 − p)<sup>N</sup></code></strong>：单卡在某一步准时完成的概率是 <code>1 − p</code>；<code>N</code> 张独立卡<strong>全部准时</strong>，必须把概率连乘 <code>N</code> 次。</li>
+                <li><strong><code>1 − (1 − p)<sup>N</sup></code></strong>：只要出现 ≥ 1 张慢卡，整个 AllReduce 同步屏障就要停下来等它；当 <code>N = 8192</code>、<code>p = 10<sup>-4</sup></code> 时，受影响步数比例飙升至 <code>55.92%</code>。</li>
+                <li><strong>反解单卡门禁</strong>：想把全组受抖动概率压在 <code>≤ 1%</code>，需开 <code>N</code> 次方根得出 <code>p ≤ 1 − 0.99<sup>1/N</sup></code>——卡数扩大 16×，单卡纯净度必须收紧 16×。</li>
+              </ul>
             </FormulaDetailFold>
           </FormulaStepCard>
         </div>

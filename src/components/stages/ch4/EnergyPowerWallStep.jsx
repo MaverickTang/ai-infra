@@ -46,20 +46,19 @@ export default function EnergyPowerWallStep() {
     <div className="stage-stack">
       <Ch4FormulaLadder activeStage={1} />
 
-      <div className="step-lead" style={{ '--lead-tone': '#d4735e' }}>
-        <p>
-          上方系统图里每一块硬件都标上了实测耗电：从片外 HBM 搬 1 个 BF16 数字耗的电，够核心做 <strong>42 次乘加</strong>——单用户 Decode 时整整 90% 的电都烧在搬权重上，连 700 W 散热天花板也不允许算力和带宽同时跑满。
-        </p>
+      <div className="step-lead step-lead-compact" style={{ '--lead-tone': '#d4735e' }}>
         <div className="step-lead-meta">
-          <span><code>pJ（皮焦）</code>= 10⁻¹² 焦耳，衡量单次操作的微电量</span>
-          <span><code>TDP（热设计功耗）</code>= 芯片散热上限瓦数（W = J/s）</span>
-          <span><code>DVFS（动态调压调频）</code>= 撞功耗墙时同步降压降频省电</span>
+          <span><code>HBM</code>= High Bandwidth Memory（高带宽显存）</span>
+          <span><code>SRAM</code>= Static RAM（片上静态高速缓存）</span>
+          <span><code>FMA</code>= Fused Multiply-Add（融合乘加，1 条指令做 2 FLOPs）</span>
+          <span><code>TDP</code>= Thermal Design Power（热设计功耗散热上限，W = J/s）</span>
+          <span><code>DVFS</code>= Dynamic Voltage &amp; Frequency Scaling（动态调压调频）</span>
         </div>
       </div>
 
       {/* Lab A: 7nm Energy Ruler + Qwen3-8B Joule Ledger */}
       <div className="panel-box">
-        <div className="mono panel-kicker">实验 A · 7nm 能耗标尺（搬 1 个 BF16 数字 vs 做 1 次乘加）</div>
+        <div className="mono panel-kicker">物理标尺 · 7nm 能耗对照（搬 1 个 BF16 数字 vs 做 1 次乘加）</div>
         {(() => {
           const hbmItem = ENERGY_LADDER_7NM.find((i) => i.id === 'hbm2');
           const lpddrItem = ENERGY_LADDER_7NM.find((i) => i.id === 'lpddr');
@@ -181,15 +180,27 @@ export default function EnergyPowerWallStep() {
         <div className="mono panel-kicker" style={{ marginTop: 18 }}>
           Qwen3-8B BF16 单步 Decode 能耗拆账（权重 15.137 GB · 8K KV 1.208 GB · 19.97 GFLOPs/token）
         </div>
-        <div className="stage-grid-2">
-          <div className="vlm-slider-row">
-            <span className="mono">{`并发批大小 B：${batch} 个请求（翻转点 B_E* = ${energy.bFlipCeil}）`}</span>
-            <input type="range" min="1" max="128" step="1" value={batch} onChange={(e) => setBatch(Number(e.target.value))} />
-          </div>
-          <div className="vlm-slider-row">
-            <span className="mono">{`单请求上下文长度：${kvLenK}K tokens`}</span>
-            <input type="range" min="2" max="32" step="2" value={kvLenK} onChange={(e) => setKvLenK(Number(e.target.value))} />
-          </div>
+        <div className="vlm-slider-row">
+          <span className="mono">{`并发批大小 B：${batch} 个请求（翻转点 B_E* = ${energy.bFlipCeil}）`}</span>
+          <input type="range" min="1" max="128" step="1" value={batch} onChange={(e) => setBatch(Number(e.target.value))} />
+        </div>
+        <div className="sub-toolbar" style={{ marginTop: 10, marginBottom: 4 }}>
+          <span className="mono" style={{ fontSize: '0.72rem', color: 'var(--ink-subtle)' }}>单请求上下文预设：</span>
+          {[
+            { k: 2, label: '2K 短对话' },
+            { k: 8, label: '8K 基准' },
+            { k: 16, label: '16K 长文' },
+            { k: 32, label: '32K 超长' },
+          ].map((opt) => (
+            <button
+              key={opt.k}
+              type="button"
+              className={`seg-btn ${kvLenK === opt.k ? 'active' : ''}`}
+              onClick={() => setKvLenK(opt.k)}
+            >
+              {opt.label}
+            </button>
+          ))}
         </div>
 
         <div className="ch4-stacked-wrap" style={{ marginTop: 12 }}>
@@ -225,7 +236,7 @@ export default function EnergyPowerWallStep() {
 
       {/* Lab B: TDP Power Wall & RTX 4090 vs 5090 Paradox */}
       <div className="panel-box">
-        <div className="mono panel-kicker">实验 B · 功耗墙（TDP 预算迫使降频）与“高功耗卡更省电”悖论</div>
+        <div className="mono panel-kicker">功耗约束 · 功耗墙（TDP 预算迫使降频）与“高功耗卡更省电”悖论</div>
         <div className="sub-toolbar">
           {TDP_PRESETS.map((p) => (
             <button
@@ -270,6 +281,54 @@ export default function EnergyPowerWallStep() {
             5090 靠 1.78× 带宽只要 <code>9.12 ms</code> → 只烧 <strong>{`${e5090.toFixed(2)} J`}</strong>，每生成 1 个字反而<strong>省电 {`${savePct.toFixed(1)}%`}</strong>！
           </span>
         </div>
+        <div className="explain-grid">
+          <div className="explain-card tone-q">
+            <h4 className="explain-card-title">用白话看懂：为什么搬运比计算费电 42 倍？</h4>
+            <div className="explain-card-body">
+              <p>
+                芯片里的算术逻辑（<strong>CMOS</strong> = Complementary Metal-Oxide-Semiconductor，互补金属氧化物半导体）开关一次电容极小，做 1 次 16-bit 乘加只耗 <strong>1.5 pJ</strong>（1 pJ = 10⁻¹² 焦耳）。
+              </p>
+              <p>
+                但把 1 个 BF16 数字（2 字节）从封装外侧的 <strong>HBM2</strong> 堆栈拉过长导线搬到计算核心，要给整条大导线充放电，耗掉 <strong>63.52 pJ</strong>——等于白白浪费 42 次算术的电量。
+              </p>
+            </div>
+          </div>
+          <div className="explain-card tone-kv">
+            <h4 className="explain-card-title">关键对照：3 张实测电费账单</h4>
+            <div className="data-table-wrap" style={{ marginTop: 4 }}>
+              <table className="data-table is-compact">
+                <thead>
+                  <tr>
+                    <th>对象 / 操作</th>
+                    <th>功率或单价</th>
+                    <th>时间 / 倍率</th>
+                    <th>结论</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>片上近端 SRAM</td>
+                    <td className="mono">2.50 pJ/BF16</td>
+                    <td className="mono">1.67× 乘加</td>
+                    <td>分块复用的终极目标</td>
+                  </tr>
+                  <tr>
+                    <td>片外 HBM2 读</td>
+                    <td className="mono">63.52 pJ/BF16</td>
+                    <td className="mono">42.3× 乘加</td>
+                    <td>单用户 Decode 占 90% 电</td>
+                  </tr>
+                  <tr>
+                    <td>RTX 4090 vs 5090</td>
+                    <td className="mono">450 W vs 575 W</td>
+                    <td className="mono">16.22 vs 9.12 ms</td>
+                    <td>5090 单步反而省电 28.2%</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
       </div>
 
       {/* Collapsible FormulaFlow */}
@@ -296,12 +355,26 @@ B_E^* &= \left\lceil \frac{E_{\mathrm{move}}(W)}{e_{\mathrm{FLOP}} \times F_{\ma
               </span>
             }
           >
-            <FormulaDetailFold title="逐个符号与 ÷ / × / ⌈·⌉ 含义" tag="符号含义" tone="#d4735e">
-              <div className="formula-subgrid">
-                <div className="formula-subcard"><div className="formula-subcard-title" style={{ color: '#d4735e' }}>V_W × e_HBM</div>搬运权重字节数 × 每字节能耗（31.76 pJ/B），<code>×</code> 算出搬一遍权重总共烧多少焦耳（0.481 J）。</div>
-                <div className="formula-subcard"><div className="formula-subcard-title" style={{ color: '#63d48c' }}>e_FLOP × F_tok</div>每 FLOP 能耗（0.75 pJ）× 单 Token 运算量（19.97 GFLOPs）= 0.015 J/token。</div>
-                <div className="formula-subcard"><div className="formula-subcard-title" style={{ color: '#eab354' }}>分子 ÷ 分母</div>看权重搬运这笔固定电费，相当于多少个 Token 的计算电费。</div>
-                <div className="formula-subcard"><div className="formula-subcard-title" style={{ color: '#7ab3f8' }}>⌈·⌉ 向上取整</div>请求数只能是整数；32.1 个还不算反超，必须到第 33 个请求。</div>
+            <FormulaDetailFold title="逐个符号与 ÷ / × / ⌈·⌉ 含义" tag="符号 + 运算" tone="#d4735e">
+              <div className="formula-breakdown">
+                <ul className="formula-sym-list">
+                  <li className="formula-sym-item">
+                    <span className="formula-sym-badge">V_W</span>
+                    <span className="formula-sym-text"><strong>固定权重总字节数</strong>：Qwen3-8B BF16 约 15.137 GB。无论本批服务 1 个还是 64 个用户，权重只需从 HBM 读 1 遍。</span>
+                  </li>
+                  <li className="formula-sym-item">
+                    <span className="formula-sym-badge">e_HBM</span>
+                    <span className="formula-sym-text"><strong>每字节搬运能耗</strong>：7nm HBM2 实测 <code>31.76 pJ/B</code>；乘 <code>V_W</code> 得到固定搬运电费 <code>0.481 J</code>。</span>
+                  </li>
+                  <li className="formula-sym-item">
+                    <span className="formula-sym-badge">e_FLOP × F_tok</span>
+                    <span className="formula-sym-text"><strong>单 Token 计算电费</strong>：<code>0.75 pJ/FLOP × 19.97 GFLOPs ≈ 0.015 J/tok</code>，每多 1 个并发用户就多付 1 份。</span>
+                  </li>
+                  <li className="formula-sym-item">
+                    <span className="formula-sym-badge">分子 ÷ 分母, ⌈·⌉</span>
+                    <span className="formula-sym-text"><strong>求临界请求数</strong>：看固定电费相当于几个 Token 的计算电费；<code>⌈32.1⌉ = 33</code> 向上取整是因为用户数必须是整数。</span>
+                  </li>
+                </ul>
               </div>
             </FormulaDetailFold>
           </FormulaStepCard>
@@ -330,10 +403,23 @@ f / f_0 &\approx \left(\frac{b}{e_{\mathrm{FLOP}}}\right)^{1/3}
               </span>
             }
           >
-            <FormulaDetailFold title="为什么是三次方根？" tag="物理直觉" tone="#eab354">
-              <p style={{ margin: 0, fontSize: '0.82rem', color: 'var(--ink-muted)', lineHeight: 1.6 }}>
-                CMOS 芯片动态功耗公式是 <code>P ∝ C · V² · f</code>。如果只降频率 <code>f</code> 不降电压（定压），功耗线性下降，H100 预算 <code>0.60/0.75 = 80.0%</code> 就要砍掉 20% 频率；而 DVFS 动态调频同时微降电压（粗略认为 <code>V ∝ f</code>），于是 <code>P ∝ f³</code>，开三次方根只需降到 <code>92.8%</code> 频率！
-              </p>
+            <FormulaDetailFold title="每个符号含义与为何开三次方根？" tag="符号 + 物理直觉" tone="#eab354">
+              <div className="formula-breakdown">
+                <ul className="formula-sym-list">
+                  <li className="formula-sym-item">
+                    <span className="formula-sym-badge">P_TDP − R·e</span>
+                    <span className="formula-sym-text"><strong>先扣显存过路费</strong>：总散热上限 <code>700 W</code> 减去 HBM 满载 <code>3,350 GB/s × 31.76 pJ/B = 106.4 W</code>，剩 <code>593.6 W</code> 给算力核。</span>
+                  </li>
+                  <li className="formula-sym-item">
+                    <span className="formula-sym-badge">÷ Π_peak</span>
+                    <span className="formula-sym-text"><strong>分摊到每次计算</strong>：除以 H100 峰值 <code>989.4 TFLOP/s</code> 得单次预算 <code>b = 0.60 pJ/FLOP</code>（低于物理开销 0.75）。</span>
+                  </li>
+                  <li className="formula-sym-item">
+                    <span className="formula-sym-badge">(b/e)^(1/3)</span>
+                    <span className="formula-sym-text"><strong>DVFS 降频红利</strong>：CMOS 动态功耗 <code>P ∝ C·V²·f</code>；定压降频（<code>P ∝ f</code>）得砍到 <code>80.0%</code>，同步降压（<code>V ∝ f</code>）变 <code>P ∝ f³</code>，开三次方根只需降到 <code>92.8%</code>！</span>
+                  </li>
+                </ul>
+              </div>
             </FormulaDetailFold>
           </FormulaStepCard>
 

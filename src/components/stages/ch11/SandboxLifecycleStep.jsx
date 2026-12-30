@@ -49,13 +49,26 @@ export default function SandboxLifecycleStep() {
           沙箱瘦身靠三招：模板只读页共享能把 100 个 2 GiB 环境从 <strong>200.4 GiB</strong> 压到 <strong>13 GiB</strong>；等待太短（9 秒）暂停回收反而刚好填满切换开销（零收益），长抢占（2 小时）才大赚 <strong>799×</strong>；而预测预热必须卡在 <code>L ≤ P</code>，提前太久只会白占空闲内存。
         </p>
         <div className="step-lead-meta">
-          <span>术语速记：<code>microVM</code>（微虚拟机）是启动极快的轻量隔离 VM；<code>virtio-pmem DAX</code> 让多个沙箱直接共享宿主机同一份只读镜像内存页；<code>virtio-balloon</code> + <code>DAMON</code> 分别负责把空闲内存归还宿主机、以及按访问热度找出冷页；<code>SpecBox</code> 是用预测提前启动沙箱的预热机制。</span>
+          <span><code>microVM</code>（Micro Virtual Machine，轻量微虚拟机）/ <code>COW</code>（Copy-on-Write，写时复制）</span>
+          <span><code>DAX</code>（Direct Access，direct page sharing 直通共享只读镜像内存页）</span>
+          <span><code>DAMON</code>（Linux 内存访问热度监控）/ <code>SpecBox</code>（预测预热沙箱机制）</span>
+        </div>
+      </div>
+
+      <div className="explain-grid">
+        <div className="explain-card">
+          <strong style={{ color: '#52d1a0' }}>底层原理：为何 100 个沙箱只用 13 GiB 内存？</strong>
+          <p>同一镜像启动的 100 个容器里，绝大多数操作系统库与 Python 依赖包都是<strong>只读且一模一样</strong>的。实测运行时仅读取镜像的 4%–13%。通过 <code>virtio-pmem DAX</code> 和写时复制（COW），宿主机物理内存只需保留 1 份模板页，各沙箱只为自己改写的那几兆字节单独申请新页。</p>
+        </div>
+        <div className="explain-card">
+          <strong style={{ color: '#eab354' }}>破局机制与工程代价</strong>
+          <p>除了共享只读页，还可以把闲置沙箱“暂停落盘”或“预测预热”。但这俩机制都有物理门槛：暂停+恢复要花切换时间 <code>C_transition</code>，如果等模型只有 <code>9 s</code> 刚好抵消，一字节没省；而预热提前量 <code>L</code> 一旦超过启动准备时间 <code>P</code>，热好的沙箱只能空躺烧内存。</p>
         </div>
       </div>
 
       {/* Lab A: 100-env Loading Modes */}
       <div className="panel-box">
-        <div className="mono panel-kicker">实验 A · 例 11-2：100 个 2 GiB 沙箱模板加载内存对比（25 GbE 冷路径 0.86s / 热路径 0.17s）</div>
+        <div className="mono panel-kicker">结构对照 · 例 11-2：100 个 2 GiB 沙箱模板加载内存对比（25 GbE 冷路径 0.86s / 热路径 0.17s）</div>
         <div className="ch4-bar-list">
           {ENV_LOADING_MODES.map((m) => (
             <div key={m.id} className="ch4-bar-row">
@@ -80,7 +93,7 @@ export default function SandboxLifecycleStep() {
 
       {/* Lab B: Pause vs Preemption & SpecBox Prewarm */}
       <div className="panel-box">
-        <div className="mono panel-kicker">实验 B · 暂停回收窗口对比 & SpecBox 预测预热滑块（准备 P = 2 s）</div>
+        <div className="mono panel-kicker">机制拆解 · 暂停回收窗口对比 & SpecBox 预测预热时序（准备 P = 2 s）</div>
         <div className="sub-toolbar">
           <button type="button" className={`seg-btn ${gapMode === 'short' ? 'active' : ''}`} onClick={() => setGapMode('short')}>
             轮间等模型 (9 s 间隔)
@@ -104,13 +117,21 @@ export default function SandboxLifecycleStep() {
           </div>
         </div>
 
-        <div className="vlm-slider-row">
-          <span className="mono">{`预热提前量 L = ${leadL} s`}</span>
-          <input type="range" min="0" max="4" step="0.5" value={leadL} onChange={(e) => setLeadL(Number(e.target.value))} />
-        </div>
-        <div className="vlm-slider-row">
-          <span className="mono">{`工具类型预测命中率 h = ${(hitH * 100).toFixed(0)}%`}</span>
-          <input type="range" min="0.5" max="1.0" step="0.05" value={hitH} onChange={(e) => setHitH(Number(e.target.value))} />
+        <div className="sub-toolbar" style={{ marginBottom: 8 }}>
+          <span className="mono" style={{ fontSize: '0.72rem', color: 'var(--ink-subtle)' }}>预热策略预设：</span>
+          {[
+            { id: 'none', label: '无预热 (L=0s)', l: 0, h: 0.75 },
+            { id: 'base', label: '基准 (L=2s · h=75%)', l: 2, h: 0.75 },
+            { id: 'aggr', label: '激进 (L=3s · h=75%)', l: 3, h: 0.75 },
+            { id: 'hi', label: '高命中 (L=2s · h=95%)', l: 2, h: 0.95 },
+          ].map((p) => {
+            const on = leadL === p.l && Math.abs(hitH - p.h) < 0.01;
+            return (
+              <button key={p.id} type="button" className={`seg-btn ${on ? 'active' : ''}`} onClick={() => { setLeadL(p.l); setHitH(p.h); }}>
+                {p.label}
+              </button>
+            );
+          })}
         </div>
         <div className="svg-wrap wide-scroll" style={{ margin: '10px 0 12px' }}>
           <svg viewBox="0 0 740 132" width="100%" role="img" aria-label="P 与 L 预测预热重叠时间条">
@@ -316,10 +337,11 @@ E[W] &= h\max(P-L, 0) + (1-h)P \\
             summary="只要提前量 L 超过准备时间 P，min(P, L) 就锁死在 P——再提前只会多挂着空闲沙箱烧内存！"
             liveStrip={<span>{`当前 P=2, h=${hitH.toFixed(2)}, L=${leadL} → E[W]=${pre.expWaitS.toFixed(2)} s`}</span>}
           >
-            <FormulaDetailFold title="算例直觉：为何 L 从 2s 加到 3s 收益为 0？" tag="预热上限" tone="#7ab3f8" defaultOpen={false}>
-              <ul>
-                <li><code>h</code>：猜对下一轮要用哪种工具环境的概率；猜错了（<code>1−h</code>）就得老老实实等满 <code>P</code> 秒重新准备。</li>
-                <li>猜对了时，提前 <code>L</code> 秒最多抵消掉 <code>P</code> 秒准备时间——<code>L=3s &gt; P=2s</code> 多出来的 1 秒纯粹让热好的沙箱空躺烧内存。</li>
+            <FormulaDetailFold title="符号逐项拆解：为何 L 从 2s 加到 3s 收益为 0？" tag="预热上限" tone="#7ab3f8" defaultOpen={false}>
+              <ul className="formula-sym-list">
+                <li><strong><code>h</code> 与 <code>1 − h</code></strong>：预测器猜对下一轮工具环境的命中概率（<code>0.75</code>）与猜错概率（<code>0.25</code>）。猜错时预热白做，必须重新等满 <code>P</code> 秒。</li>
+                <li><strong><code>max(P − L, 0)</code> 与 <code>min(P, L)</code></strong>：命中时提前 <code>L</code> 秒最多抵消掉 <code>P</code> 秒准备时间；若 <code>L = 3s &gt; P = 2s</code>，多出来的 <code>1 s</code> 纯粹让热好的沙箱空躺烧内存。</li>
+                <li><strong>化简直觉</strong>：<code>P − h·min(P, L)</code> 一眼看出——只有把命中率 <code>h</code> 提上去或压短 <code>P</code> 才能继续降等待。</li>
               </ul>
             </FormulaDetailFold>
           </FormulaStepCard>
@@ -335,8 +357,11 @@ E[W] &= h\max(P-L, 0) + (1-h)P \\
             tex={String.raw`p_M \cdot M \cdot G > C_{\mathrm{transition}}`}
             summary="空闲时长 G 越长越赚；当 G 小于保存+恢复时间（9s）时，省下的内存面积直接是 0。"
           >
-            <FormulaDetailFold title="符号拆解：何时值得把内存快照落盘？" tag="盈亏条件" tone="#eab354" defaultOpen={false}>
-              <p>左边 <code>p<sub>M</sub> · M · G</code> 是腾出 <code>M</code> GiB 内存 <code>G</code> 秒钟省下的钱（按内存单价 <code>p<sub>M</sub></code> 折算）；右边 <code>C_transition</code> 是保存与恢复快照的一次性 I/O 与时间开销。</p>
+            <FormulaDetailFold title="符号逐项拆解：何时值得把内存快照落盘？" tag="盈亏条件" tone="#eab354" defaultOpen={false}>
+              <ul className="formula-sym-list">
+                <li><strong><code>p_M · M · G</code></strong>：<code>p_M</code> 是每 GiB·秒的内存租价，<code>M</code> 是释放容量（<code>2 GiB</code>），<code>G</code> 是实际空出内存的净空闲秒数。三者相乘得出“腾出内存省下的钱”。</li>
+                <li><strong><code>C_transition</code></strong>：把状态保存到硬盘、需要时再恢复回来的一次性时间与 I/O 成本；只有当 <code>G</code> 远大于保存+恢复耗时（如抢占 <code>7,200 s</code>），暂停回收才大幅盈利。</li>
+              </ul>
             </FormulaDetailFold>
           </FormulaStepCard>
         </div>

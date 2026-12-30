@@ -25,14 +25,26 @@ export default function FusionDoubleBufStep() {
           把 <code>SiLU → Mul → FP8 量化</code> 合并进 1 个 Kernel，能砍掉 <strong>61.5% 的 HBM 来回流量</strong>，但因为未融合也会复用临时缓冲，空间峰值只降了 12 MiB。再叠上双缓冲流水线，能把较短那一项藏进较长项背后——但仅在 <code>t_m ≈ t_c</code> 时收益接近 2 倍。
         </p>
         <div className="step-lead-meta">
-          <span><code>流量（Traffic）</code>= 时间维度来回读写总字节</span>
-          <span><code>峰值显存（Peak）</code>= 空间维度同一时刻最多活着的缓冲区</span>
+          <span><code>Kernel Fusion</code>（算子融合：多步合并进单次 GPU 内核，中间值直通寄存器）</span>
+          <span><code>DMA / Double Buffering</code>（Direct Memory Access 直接内存访问 / 双缓冲流水线）</span>
+          <span><code>流量 vs 峰值</code>：前者是时间累加读写字节，后者是同屏存活最大缓冲</span>
+        </div>
+      </div>
+
+      <div className="explain-grid">
+        <div className="explain-card">
+          <strong style={{ color: '#52d1a0' }}>底层原理：为何把 3 个小算子合进 1 个就省 61.5% 流量？</strong>
+          <p>拆开跑 <code>SiLU → Mul → FP8</code> 时，每一步算完都要把 <code>24 MiB</code> 的中间结果写回慢速 HBM，下一步再重新读出来。融合后中间结果直接留在片上寄存器里传给下一句指令，完全绕过 HBM 往返——既省了 2 次内核启动费，又砍掉 <code>96 MiB</code> 搬运流量。</p>
+        </div>
+        <div className="explain-card">
+          <strong style={{ color: '#eab354' }}>破局机制与工程代价</strong>
+          <p>双缓冲（Ping-Pong Buffer）开两块 SMEM，让 DMA 提前搬下一块数据与核心计算当前块同时跑。但要看清物理天花板：若搬运远慢于计算（<code>1.29 vs 0.28 μs</code>），计算藏完后 DMA 仍在干忙，只省 <code>13.4%</code>；只有搬算时长接近（<code>t_m ≈ t_c</code>）提速才逼近 <strong><code>2×</code></strong>，代价是多占一份片上缓冲。</p>
         </div>
       </div>
 
       {/* Lab A: SwiGLU + FP8 Fusion */}
       <div className="panel-box">
-        <div className="mono panel-kicker">实验 A · SwiGLU + FP8 融合账本（G, U, T, Z 各 24 MiB · Z_q = 12 MiB）</div>
+        <div className="mono panel-kicker">机制拆解 · SwiGLU + FP8 融合账本（G, U, T, Z 各 24 MiB · Z_q = 12 MiB）</div>
 
         <div className="sub-toolbar">
           {SWIGLU_FUSION_MODES.map((m) => (
@@ -225,7 +237,7 @@ export default function FusionDoubleBufStep() {
 
       {/* Lab B: Double Buffering Timeline */}
       <div className="panel-box">
-        <div className="mono panel-kicker">实验 B · 双缓冲流水线收益上限（n = 4 块）</div>
+        <div className="mono panel-kicker">物理权衡 · 双缓冲流水线收益上限（n = 4 块）</div>
 
         <div className="sub-toolbar">
           <button type="button" className="seg-btn" onClick={() => { setTMemUs(1.29); setTCompUs(0.28); }}>
@@ -241,9 +253,15 @@ export default function FusionDoubleBufStep() {
             <span className="mono">{`单块搬运耗时 t_m：${tMemUs.toFixed(2)} μs`}</span>
             <input type="range" min="0.2" max="2.0" step="0.01" value={tMemUs} onChange={(e) => setTMemUs(Number(e.target.value))} />
           </div>
-          <div className="vlm-slider-row">
-            <span className="mono">{`单块计算耗时 t_c：${tCompUs.toFixed(2)} μs`}</span>
-            <input type="range" min="0.2" max="2.0" step="0.01" value={tCompUs} onChange={(e) => setTCompUs(Number(e.target.value))} />
+          <div className="ctrl-row" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 4 }}>
+            <span className="mono ctrl-label">{`单块计算耗时 t_c：${tCompUs.toFixed(2)} μs`}</span>
+            <div className="ctrl-pills">
+              {[0.28, 0.6, 1.0, 1.29].map((v) => (
+                <button key={v} type="button" className={`seg-btn ${Math.abs(tCompUs - v) < 0.01 ? 'active' : ''}`} onClick={() => setTCompUs(v)}>
+                  {`${v.toFixed(2)} μs`}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
 

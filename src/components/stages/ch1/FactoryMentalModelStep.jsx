@@ -262,16 +262,18 @@ export default function FactoryMentalModelStep() {
           <p className="panel-desc-sm">
             显卡包装盒上的 <strong>GB</strong> 按 <strong>1000</strong> 进位；系统分显存的 <strong>GiB</strong> 按 <strong>1024</strong> 进位。先统一换算成 Bytes 再除，才不会差出 7%！
           </p>
-          <div className="vlm-slider-row" style={{ marginTop: 12 }}>
-            <span className="mono">数值：{unitGB} GB</span>
-            <input
-              type="range"
-              min="8"
-              max="256"
-              step="8"
-              value={unitGB}
-              onChange={(e) => setUnitGB(Number(e.target.value))}
-            />
+          <div className="sub-toolbar" style={{ marginTop: 12, marginBottom: 8 }}>
+            <span className="mono" style={{ fontSize: '0.72rem', color: 'var(--ink-subtle)' }}>典型容量：</span>
+            {[8, 24, 80, 141, 256].map((gb) => (
+              <button
+                key={gb}
+                type="button"
+                className={`seg-btn ${unitGB === gb ? 'active' : ''}`}
+                onClick={() => setUnitGB(gb)}
+              >
+                {`${gb} GB`}
+              </button>
+            ))}
           </div>
           <div className="unit-conv-grid">
             <div className="vlm-kpi">

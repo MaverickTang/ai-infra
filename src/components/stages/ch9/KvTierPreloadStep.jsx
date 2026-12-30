@@ -38,13 +38,26 @@ export default function KvTierPreloadStep() {
           A100 连续跑无命中 8K Prefill 每秒吐出 <strong>1.41 GB</strong> 新 KV，10 分钟复用就得存下 <strong>846 GB</strong>，只能往 DRAM / SSD / 远端逐级下沉。真正的陷阱有两个：一是要提前预加载前 14 层（<code>448 MiB</code>）才能把 PCIe 读取完全藏进计算里；二是全量往 SSD 写会以 <strong>31.7×</strong> 的速度写爆寿命，准入率必须卡死在 <strong>≤ 3.15%</strong>。
         </p>
         <div className="step-lead-meta">
-          <span>术语速记：<code>DWPD</code>（Drive Writes Per Day）指 SSD 保修期内每天允许全盘擦写几次；<code>Mooncake</code> 是月之暗面开源的 PD 分离架构与 KV 缓存池线上 trace 参考。</span>
+          <span><code>DRAM</code>（Dynamic Random Access Memory，主机动态内存）/ <code>SSD</code>（Solid-State Drive，固态硬盘）</span>
+          <span><code>DWPD</code>（Drive Writes Per Day，保修期内每日允许全盘擦写次数）</span>
+          <span><code>Mooncake</code>（月之暗面开源 PD 分离与分级 KV 池参考）</span>
+        </div>
+      </div>
+
+      <div className="explain-grid">
+        <div className="explain-card">
+          <strong style={{ color: '#b497f8' }}>底层原理：算多快，就吐多快</strong>
+          <p>每算完一段无命中长文，GPU 就像印钞机一样以 <code>r = 1.41 GB/s</code> 的速度产出新 KV。如果想把这份记忆留 10 分钟等用户下一轮追问，光一张卡就得攒下 <code>846 GB</code>，远超 HBM（High Bandwidth Memory）显存容量——必须顺着 DRAM → 本地 SSD → 远端存储池逐级下沉。</p>
+        </div>
+        <div className="explain-card">
+          <strong style={{ color: '#52d1a0' }}>破局机制与工程代价</strong>
+          <p>分级存储藏着两道物理红线：一是读比算慢，必须像 <code>CachedAttention</code> 那样<strong>提前预加载前 14 层</strong>，才能把 PCIe 搬运完全藏进后续计算；二是闪存寿命有限，见谁都往 SSD 写会以 <code>31.7×</code> 速度烧穿保修，所以准入阀值必须卡在 <code>≤ 3.15%</code>，只存高频热前缀。</p>
         </div>
       </div>
 
       {/* Lab A: 4-tier DGX A100 Storage & Reuse Interval */}
       <div className="panel-box">
-        <div className="mono panel-kicker">实验 A · DGX A100 每卡四级 KV 存储（对比重算 8K = 856 ms）</div>
+        <div className="mono panel-kicker">结构对照 · DGX A100 每卡四级 KV 存储（对比重算 8K = 856 ms）</div>
         <div className="sub-toolbar">
           <button type="button" className={`seg-btn ${reuseSec === 10 ? 'active' : ''}`} onClick={() => setReuseSec(10)}>
             企业 API (10 s 复用)
@@ -113,7 +126,7 @@ export default function KvTierPreloadStep() {
 
       {/* Lab B: CachedAttention Layer-wise Preload Gantt */}
       <div className="panel-box">
-        <div className="mono panel-kicker">实验 B · CachedAttention 逐层预加载流水线（36 层 × 32 MiB · 256 新 token 计算 = 30.9 ms）</div>
+        <div className="mono panel-kicker">机制拆解 · CachedAttention 逐层预加载流水线（36 层 × 32 MiB · 256 新 token 计算 = 30.9 ms）</div>
         <div className="sub-toolbar">
           {[0, 6, 14, 18].map((pl) => (
             <button key={pl} type="button" className={`seg-btn ${preloadLayers === pl ? 'active' : ''}`} onClick={() => setPreloadLayers(pl)}>
@@ -179,7 +192,7 @@ export default function KvTierPreloadStep() {
 
       {/* Lab C: SSD Endurance Gauge */}
       <div className="panel-box">
-        <div className="mono panel-kicker">实验 C · Solidigm D7-P5520 (3.84 TB, 1 DWPD = 44.4 MB/s) 寿命门禁</div>
+        <div className="mono panel-kicker">寿命边界 · Solidigm D7-P5520 (3.84 TB, 1 DWPD = 44.4 MB/s) 寿命门禁</div>
         <div className="vlm-slider-row">
           <span className="mono">{`前端前缀命中率：${prefixHitPct}%（新 KV 写入速率降至 ${ssd.effRateGBs.toFixed(2)} GB/s）`}</span>
           <input type="range" min="0" max="90" step="5" value={prefixHitPct} onChange={(e) => setPrefixHitPct(Number(e.target.value))} />
@@ -215,10 +228,11 @@ T_{\mathrm{write}} + k T_{\mathrm{read}} &< k T_{\mathrm{recompute}}
             summary="取回 V 字节要 V/B，重算要 V/r，所以只要网速 B > r（1.41 GB/s）取回就比重算快；低于 1.41 GB/s（如 10 GbE 1.25 GB/s）直接重算更快！"
             liveStrip={<span>{`当前复用间隔 ${reuseSec}s → 需 ${tier.reqGB.toFixed(1)} GB (${tier.minTier})`}</span>}
           >
-            <FormulaDetailFold title="为什么 r = 1.41 GB/s 同时管着容量和网速门槛？" tag="量纲对照" tone="#7ab3f8" defaultOpen={false}>
-              <ul>
-                <li><code>C ≥ rT</code>：只要数据必须保留 <code>T</code> 秒才能再被命中，期间新产生的 <code>rT</code> 字节就得全留在缓存里。</li>
-                <li><code>T_read &lt; T_recompute</code>：约去 KV 大小 <code>V</code> 后得到 <code>B &gt; r</code>。若远端只有 10 GbE（<code>1.25 GB/s</code>），跨网拉缓存比本地直接重算还慢。</li>
+            <FormulaDetailFold title="符号逐项拆解：为何 r = 1.41 GB/s 同时管着容量与网速门槛？" tag="量纲对照" tone="#7ab3f8" defaultOpen={false}>
+              <ul className="formula-sym-list">
+                <li><strong><code>C ≥ r · T</code></strong>：<code>r</code> 是每张卡生产新 KV 的速率（<code>1.41 GB/s</code>），<code>T</code> 是用户两次复用之间的等待秒数。两者<strong>相乘</strong>得这段时间内所有必须留存的 KV 总量，即最小缓存容量 <code>C</code>。</li>
+                <li><strong><code>T<sub>write</sub> + kT<sub>read</sub> &lt; kT<sub>recompute</sub></code></strong>：把一份缓存写进去 1 次、未来被命中复用 <code>k</code> 次，总花销必须小于直接重算 <code>k</code> 次。</li>
+                <li><strong>约去体积 <code>V</code> 得 <code>B &gt; r</code></strong>：单看一次读取，如果链路带宽 <code>B</code>（如 10 GbE <code>1.25 GB/s</code>）连 GPU 生成速率 <code>r</code> 都追不上，跨网拉缓存反而比本地重算更慢。</li>
               </ul>
             </FormulaDetailFold>
           </FormulaStepCard>
@@ -237,8 +251,12 @@ S_{\mathrm{buf}} &= B_{\mathrm{PCIe}} \cdot (T_{\mathrm{read}} - T_{\mathrm{new}
             summary="PCIe 整份读完比计算多出来的那段时间乘以带宽，正是开算前必须预先垫进 HBM 的字节数（约 13–14 层，448 MiB）。"
             liveStrip={<span>{`当前预加载 ${preloadLayers} 层 (${pre.preloadMiB} MiB) → 总耗时 ${pre.totalMs.toFixed(1)} ms`}</span>}
           >
-            <FormulaDetailFold title="为什么 Mooncake 线上 trace 里容量超过 50,000 块几乎不涨命中率？">
-              <p>因为超过一半的块一辈子只出现一次（冷尾），而 10% 的热点块贡献了 77% 的复用——所以 SSD 的 3.15% 准入额必须优先留给“二次确认的热门前缀”，绝不能见谁都写！</p>
+            <FormulaDetailFold title="符号与冷尾定律：为何预加载缓冲区与准入控制缺一不可？">
+              <ul className="formula-sym-list">
+                <li><strong><code>T<sub>read</sub> − T<sub>new</sub></code></strong>：PCIe 读完 36 层历史 KV（<code>49.2 ms</code>）比 GPU 算完 256 个新 token（<code>30.9 ms</code>）多出的“时间缺口”。</li>
+                <li><strong><code>× B<sub>PCIe</sub></code></strong>：缺口秒数乘以 PCIe 有效带宽，等于开算前必须提前垫进 HBM 的缓冲量 <code>S<sub>buf</sub></code>（约 13–14 层，<code>448 MiB</code>），把缺口刚好填平。</li>
+                <li><strong>准入策略</strong>：线上 trace 中超过一半缓存块一辈子只出现 1 次（冷尾），而 10% 热点块贡献了 77% 复用——SSD 的 <code>3.15%</code> 写入额度必须留给“二次确认的热门前缀”。</li>
+              </ul>
             </FormulaDetailFold>
           </FormulaStepCard>
         </div>

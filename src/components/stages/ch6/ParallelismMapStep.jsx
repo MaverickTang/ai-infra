@@ -63,7 +63,7 @@ export default function ParallelismMapStep() {
 
       {/* Lab A: 6 Parallelisms */}
       <div className="panel-box">
-        <div className="mono panel-kicker">实验 A · 六大并行策略切片浏览器（Nested BSP 由内向外嵌套）</div>
+        <div className="mono panel-kicker">切分全景 · 六大并行策略切片图解（Nested BSP 由内向外嵌套）</div>
         <div className="sub-toolbar">
           {SIX_PARALLELISMS.map((p) => (
             <button key={p.id} type="button" className={`seg-btn ${parId === p.id ? 'active' : ''}`} onClick={() => setParId(p.id)}>
@@ -456,7 +456,7 @@ export default function ParallelismMapStep() {
 
       {/* Lab B: Qwen3-235B TP8 & KV Head Replication */}
       <div className="panel-box">
-        <div className="mono panel-kicker">实验 B · Qwen3-235B-A22B（470.2 GB）装进 H100 80 GB & 极性反转</div>
+        <div className="mono panel-kicker">容量与极性 · Qwen3-235B-A22B（470.2 GB）装进 H100 80 GB & 极性反转</div>
         <div className="sub-toolbar">
           {[1, 2, 4, 8].map((v) => (
             <button key={v} type="button" className={`seg-btn ${tp === v ? 'active' : ''}`} onClick={() => setTp(v)}>

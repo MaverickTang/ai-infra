@@ -320,11 +320,27 @@ export default function PipelineMoeOverlapStep() {
         <p>
           显存塞下之后，真正拖慢训练效率的是三种“看不见的空转”：流水线前后两端空跑气泡（<code>1F1B</code> 并没有提速，它换来的是激活峰值砍掉 <strong>62%</strong>）、MoE 容量因子设太小丢 token 或设太大补零（<strong>33.3%</strong>）、以及把长短序列硬拼在一起触发的因果注意力平方级膨胀（<code>7168+1024</code> 比等长多算 <strong>+56.2%</strong>）。
         </p>
+        <div className="step-lead-meta">
+          <span><code>1F1B</code>（One Forward One Backward，一前一后交错调度）</span>
+          <span><code>ZB-H1</code>（Zero Bubble H1，拆分 dX/dW 填平流水气泡）</span>
+          <span><code>PP / A2A</code>（Pipeline Parallelism 流水线并行 / All-to-All 全互换通信）</span>
+        </div>
+      </div>
+
+      <div className="explain-grid">
+        <div className="explain-card">
+          <strong style={{ color: '#eab354' }}>底层原理：三种“显卡看起来在忙、其实在空转”</strong>
+          <p><strong>流水线气泡</strong>是前后段等待数据依赖导致的空闲；<strong>MoE 容量浪费</strong>是因为每个专家必须分配固定矩阵宽度，超过 <code>cap</code> 的 token 被丢掉、不够的就填零白算；<strong>长短序列膨胀</strong>则来自因果掩码 <code>s(s+1)/2</code> 的平方曲线——一长一短混拼，总计算量远高于两条中等长度。</p>
+        </div>
+        <div className="explain-card">
+          <strong style={{ color: '#7ab3f8' }}>破局机制与工程代价</strong>
+          <p><code>1F1B</code> 靠尽早完成反向来释放激活，把显存峰值砍掉 62%；<code>ZB-H1</code> 进一步把反向拆成对输入的梯度 <code>B</code>（必须立刻回传）和对权重的梯度 <code>W</code>（可延后塞进气泡），成为 4 阶段最快调度。代价是控制复杂度上升，以及交错式 <code>v=2</code> 会让跨阶段消息数翻倍。</p>
+        </div>
       </div>
 
       {/* Lab A: 5 Pipeline Schedules Comparison */}
       <div className="panel-box">
-        <div className="mono panel-kicker">实验 A · 4 阶段 8 微批五种流水线调度对照（前向 10 / 反向 20 / 传输 1 / 更新 1 ms）</div>
+        <div className="mono panel-kicker">机制拆解 · 4 阶段 8 微批五种流水线调度对照（前向 10 / 反向 20 / 传输 1 / 更新 1 ms）</div>
 
         <div className="sub-toolbar">
           {PP_SCHEDULES_M8.map((sc) => (
@@ -526,7 +542,7 @@ export default function PipelineMoeOverlapStep() {
 
       {/* Lab B: MoE Capacity Factor & Unequal Sequence Area */}
       <div className="panel-box">
-        <div className="mono panel-kicker">实验 B · MoE 容量因子 c（丢弃 vs 补零） & 不等长因果注意力三角形膨胀</div>
+        <div className="mono panel-kicker">物理权衡 · MoE 容量因子 c（丢弃 vs 补零） & 不等长因果注意力三角形膨胀</div>
         <div className="sub-toolbar">
           {[1.0, 1.25, 1.5, 2.0].map((c) => (
             <button key={c} type="button" className={`seg-btn ${capFactor === c ? 'active' : ''}`} onClick={() => setCapFactor(c)}>
@@ -587,10 +603,11 @@ u &= \frac{m}{m + (p-1)/v} \\
 \end{aligned}`}
             summary="m 越大气泡自然越薄；交错式把每卡切成 v 段等效放大 m，代价是前向跨界消息从 24 飙升到 56 次；HSDP 若能直接取消 PP，气泡瞬间归零！"
           >
-            <FormulaDetailFold title="为什么交错式 v=2 能把气泡压小一半？" tag="调度直觉" tone="#7ab3f8" defaultOpen={false}>
-              <ul>
-                <li>标准流水线有 <code>p−1</code> 个阶段处于填充/排空期。把每张卡拆成 <code>v</code> 个虚拟段轮转后，等效把微批数放大成 <code>vm</code>，气泡比例分母增大。</li>
-                <li>代价是跨卡激活传输次数也乘以 <code>v</code>；若通信带宽紧张，多出来的传输延迟会吃掉省下的气泡。</li>
+            <FormulaDetailFold title="符号逐项拆解：为何交错式 v=2 能把气泡压小一半？" tag="调度直觉" tone="#7ab3f8" defaultOpen={false}>
+              <ul className="formula-sym-list">
+                <li><strong><code>p, m, v</code></strong>：<code>p</code> 是物理流水线阶段数，<code>m</code> 是每大步切出的微批（micro-batch）数量，<code>v</code> 是每张卡同时托管的虚拟段数。</li>
+                <li><strong><code>(p − 1) / v</code></strong>：气泡总时长与“阶段间隔 <code>p−1</code>”成正比；把每卡拆成 <code>v</code> 段轮转后，等效把微批数放大成 <code>vm</code>，分母变大，气泡占比随之砍半。</li>
+                <li><strong>工程代价</strong>：跨阶段激活传输次数也乘以 <code>v</code>（<code>24 → 56</code> 次）；如果跨机链路偏慢，新增传输延迟会反过来吞掉省下的气泡。</li>
               </ul>
             </FormulaDetailFold>
           </FormulaStepCard>
@@ -609,10 +626,11 @@ P(s_1, s_2) &= \frac{s_1(s_1+1)}{2} + \frac{s_2(s_2+1)}{2}
 \end{aligned}`}
             summary="路由越不均，零丢弃所需的 c 越大；把长短序列打包后还需按长度分组，否则单条长序列三角形会拖累整张卡！"
           >
-            <FormulaDetailFold title="符号拆解：容量上限与平方膨胀怎么算？" tag="算例对照" tone="#eab354" defaultOpen={false}>
-              <ul>
-                <li><code>Tk/E</code> 是每个专家理想平均分到的 token 数；乘以容量因子 <code>c</code> 后向下取整得到硬上限 <code>cap</code>，超出就丢弃，不足就补零。</li>
-                <li>因果掩码只算下三角，长度为 <code>s</code> 的配对数是 <code>s(s+1)/2</code>；因为是平方函数，拆得越不均，总面积越大（<code>7168+1024</code> 比 <code>4096+4096</code> 多 <code>+56.2%</code>）。</li>
+            <FormulaDetailFold title="符号与运算拆解：容量上限与平方膨胀怎么算？" tag="算例对照" tone="#eab354" defaultOpen={false}>
+              <ul className="formula-sym-list">
+                <li><strong><code>Tk / E</code></strong>：总 token 数 <code>T</code> 乘以每个 token 选中的专家数 <code>k</code>，再除以专家总数 <code>E</code>，得到理想完全均衡时每个专家应接的行数。</li>
+                <li><strong><code>⌊c · Tk/E⌋</code></strong>：乘以弹性系数 <code>c</code> 后向下取整得到硬容量上限 <code>cap</code>——超过的 token 直接丢弃（损精度），未填满的空位只能补零（白耗算力）。</li>
+                <li><strong><code>s(s+1)/2</code></strong>：因果掩码只计算下三角配对；因为是平方项，把总长 <code>8192</code> 拆成 <code>7168+1024</code> 比等长 <code>4096+4096</code> 多出 <strong><code>+56.2%</code></strong> 配对数。</li>
               </ul>
             </FormulaDetailFold>
           </FormulaStepCard>

@@ -13,6 +13,12 @@ import MathDeepDive from '../../MathDeepDive.jsx';
 import { FormulaBridge, FormulaDetailFold, FormulaStepCard } from '../../FormulaFlow.jsx';
 import Ch4FormulaLadder from './Ch4FormulaLadder.jsx';
 
+const ASIC_SCENARIOS = [
+  { id: 'rom_base', label: 'Mask ROM 基准（默认）', nreM: 4.0, savings: 0.1, servers: 100, note: '40T 回本 · 约 2.54 年' },
+  { id: 'rom_1yr', label: '1 年回本扩产档', nreM: 4.0, savings: 0.1, servers: 254, note: '铺满 254 台 · 1.00 年内回本' },
+  { id: 'big_asic', label: '大厂自研 ASIC 档', nreM: 15.0, savings: 0.25, servers: 400, note: '高研发费 · 高单价差价' },
+];
+
 export default function PackagingSelectionStep({ onJumpChapter }) {
   const [dieId, setDieId] = useState('ascend910c');
   const [msgKiB, setMsgKiB] = useState(8);
@@ -41,20 +47,28 @@ export default function PackagingSelectionStep({ onJumpChapter }) {
     <div className="stage-stack">
       <Ch4FormulaLadder activeStage={5} />
 
-      <div className="step-lead" style={{ '--lead-tone': '#eab354' }}>
-        <p>
-          光刻机一次曝光的面积有限，逼着芯片走出单裸片（Die）。下面按三道物理与商业关卡展开：<strong>① 双 Die 能不能合体</strong> → <strong>② NVLink 小包延迟拐点</strong> → <strong>③ 纯 SRAM 容量墙与定制 ASIC 回本账</strong>。
-        </p>
+      <div className="step-lead step-lead-compact" style={{ '--lead-tone': '#eab354' }}>
         <div className="step-lead-meta">
-          <span><code>Die（裸片）</code>= 晶圆上切出的单块芯片核心</span>
-          <span><code>α-β 模型</code>= 通信耗时 = 固定启动费 α + 数据量 ÷ 带宽</span>
-          <span><code>NRE（流片研发费）</code>= 定制芯片开工前先砸出去的一次性费用</span>
+          <span><code>Die</code>（裸片核心）/ <code>D2D / NV-HBI</code>（Die-to-Die 裸片间互联 / 英伟达高带宽互联）</span>
+          <span><code>α-β 模型</code>（通信耗时 = 固定启动费 α + 数据量 ÷ 带宽）</span>
+          <span><code>NRE</code>（Non-Recurring Engineering，一次性流片研发费）/ <code>ASIC / ROM</code>（专用芯片 / 掩膜只读存储）</span>
+        </div>
+      </div>
+
+      <div className="explain-grid">
+        <div className="explain-card">
+          <strong style={{ color: '#eab354' }}>底层原理：为何把两颗裸片胶合成一张卡不一定像“单卡”？</strong>
+          <p>先进工艺单片面积撞上光刻上限，只能把两颗 Die 拼进同一封装。判断它能不能“无感当一张卡用”，关键看跨裸片桥带宽 ÷ 本地 HBM 带宽的比值 <code>ρ</code>：比值太低（如 <code>0.17</code>）时，跨裸片搬权重比本地读慢 6 倍，只能把模型切半驻留各自显存并尽量少过桥。</p>
+        </div>
+        <div className="explain-card">
+          <strong style={{ color: '#52d1a0' }}>破局机制与工程代价</strong>
+          <p>不同芯片路线各解一堵墙：<strong>GPU+HBM</strong> 通用平衡；<strong>纯片上 SRAM</strong>（如 Groq）砍掉 HBM 延迟但容量极小，大模型得串几十上百片；<strong>定制 ASIC / 固化 ROM</strong> 省掉搬运与通用控制开销，但前期 NRE 研发费高达数百万美元，必须铺到足够台数、跑够足够 token 才能回本。</p>
         </div>
       </div>
 
       {/* Lab A: Dual-Die ρ & NVLink α-β */}
       <div className="panel-box">
-        <div className="mono panel-kicker">实验 A · 双 Die 封装判据 ρ（64 GiB 模型）与 H100 NVLink 小包延迟拐点</div>
+        <div className="mono panel-kicker">封装判据 · 双 Die 互联比 ρ（64 GiB 模型）与 H100 NVLink 小包延迟拐点</div>
 
         <div className="sub-toolbar">
           {DUAL_DIE_PRESETS.map((d) => (
@@ -216,7 +230,7 @@ export default function PackagingSelectionStep({ onJumpChapter }) {
         </p>
 
         <div className="mono panel-kicker" style={{ marginTop: 14, paddingTop: 12, borderTop: '1px solid rgba(255,255,255,0.08)' }}>
-          实验 A2 · 就算连上了高速 NVLink，传 8 KiB 小包依然 99% 在等启动（α-β 拐点）
+          小包拐点 · 就算连上了高速 NVLink，传 8 KiB 小包依然 99% 在等启动（α-β 拐点）
         </div>
         <div className="sub-toolbar">
           <button type="button" className={`seg-btn ${msgKiB === 8 ? 'active' : ''}`} onClick={() => setMsgKiB(8)}>
@@ -250,7 +264,7 @@ export default function PackagingSelectionStep({ onJumpChapter }) {
 
       {/* Lab B: Groq Pure SRAM Wall & ASIC NRE Payback */}
       <div className="panel-box">
-        <div className="mono panel-kicker">实验 B · 纯片上 SRAM 容量墙（Groq 215 MiB/芯）与定制 ASIC 回本算账</div>
+        <div className="mono panel-kicker">路线权衡 · 纯片上 SRAM 容量墙（Groq 215 MiB/芯）与定制 ASIC 回本算账</div>
 
         <div className="ch4-bar-list" style={{ marginBottom: 18 }}>
           {GROQ_SRAM_SCALING.map((row) => (
@@ -271,21 +285,107 @@ export default function PackagingSelectionStep({ onJumpChapter }) {
         </div>
 
         <div className="mono panel-kicker" style={{ paddingTop: 12, borderTop: '1px solid rgba(255,255,255,0.08)' }}>
-          实验 B2 · 掩膜 ROM / 定制 ASIC 商业盈亏平衡模拟器（单台 10,000 tok/s × 50% 平均利用率）
+          商业盈亏 · 掩膜 ROM / 定制 ASIC 商业盈亏平衡对照（单台 10,000 tok/s × 50% 平均利用率）
         </div>
-        <div className="stage-grid-3">
-          <div className="vlm-slider-row">
-            <span className="mono">{`流片固定成本 F₀：$${nreM.toFixed(1)}M`}</span>
-            <input type="range" min="1" max="20" step="0.5" value={nreM} onChange={(e) => setNreM(Number(e.target.value))} />
-          </div>
-          <div className="vlm-slider-row">
-            <span className="mono">{`每百万 Token 省 Δc：$${savings.toFixed(2)}`}</span>
-            <input type="range" min="0.05" max="0.5" step="0.05" value={savings} onChange={(e) => setSavings(Number(e.target.value))} />
-          </div>
-          <div className="vlm-slider-row">
-            <span className="mono">{`部署服务器规模：${servers} 台`}</span>
-            <input type="range" min="20" max="400" step="10" value={servers} onChange={(e) => setServers(Number(e.target.value))} />
-          </div>
+        <div className="sub-toolbar">
+          {ASIC_SCENARIOS.map((sc) => {
+            const active = nreM === sc.nreM && savings === sc.savings && servers === sc.servers;
+            return (
+              <button
+                key={sc.id}
+                type="button"
+                className={`seg-btn ${active ? 'active' : ''}`}
+                onClick={() => {
+                  setNreM(sc.nreM);
+                  setSavings(sc.savings);
+                  setServers(sc.servers);
+                }}
+              >
+                {sc.label}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="data-table-wrap">
+          <table className="data-table is-compact">
+            <thead>
+              <tr>
+                <th>商业情景（点击行切换）</th>
+                <th>流片费 F₀</th>
+                <th>省 Δc / 1M tok</th>
+                <th>部署规模</th>
+                <th>回本 Token V*</th>
+                <th>回本年限</th>
+              </tr>
+            </thead>
+            <tbody>
+              {ASIC_SCENARIOS.map((sc) => {
+                const rowCalc = calcAsicPayback({
+                  nreMillion: sc.nreM,
+                  savingsPerMTok: sc.savings,
+                  tokPerSecPerServer: 10000,
+                  utilPct: 50,
+                  servers: sc.servers,
+                });
+                const isSel = nreM === sc.nreM && savings === sc.savings && servers === sc.servers;
+                return (
+                  <tr
+                    key={sc.id}
+                    className={`is-clickable ${isSel ? 'is-active' : ''}`}
+                    onClick={() => {
+                      setNreM(sc.nreM);
+                      setSavings(sc.savings);
+                      setServers(sc.servers);
+                    }}
+                  >
+                    <td><strong>{sc.label}</strong></td>
+                    <td className="mono">{`$${sc.nreM.toFixed(1)}M`}</td>
+                    <td className="mono">{`$${sc.savings.toFixed(2)}`}</td>
+                    <td className="mono">{`${sc.servers} 台`}</td>
+                    <td className="mono">{`${rowCalc.breakevenTrillion.toFixed(1)} T`}</td>
+                    <td className="mono" style={{ color: rowCalc.yearsAtServers <= 1.2 ? '#63d48c' : '#eab354' }}>
+                      {`${rowCalc.yearsAtServers.toFixed(2)} 年`}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+
+        <div style={{ marginTop: 10 }}>
+          <FormulaDetailFold title="自定义流片与规模参数微调（± 步进）" tag="可选微调" tone="#eab354" defaultOpen={false}>
+            <div className="stage-grid-3" style={{ gap: 10 }}>
+              <div className="panel-box" style={{ padding: '8px 10px' }}>
+                <div className="mono" style={{ fontSize: '0.72rem', color: 'var(--ink-subtle)', marginBottom: 6 }}>
+                  {`流片费 F₀：$${nreM.toFixed(1)}M`}
+                </div>
+                <div className="sub-toolbar" style={{ marginBottom: 0 }}>
+                  <button type="button" className="seg-btn" onClick={() => setNreM((v) => Math.max(1, Number((v - 1).toFixed(1))))}>− $1M</button>
+                  <button type="button" className="seg-btn" onClick={() => setNreM((v) => Math.min(20, Number((v + 1).toFixed(1))))}>+ $1M</button>
+                </div>
+              </div>
+              <div className="panel-box" style={{ padding: '8px 10px' }}>
+                <div className="mono" style={{ fontSize: '0.72rem', color: 'var(--ink-subtle)', marginBottom: 6 }}>
+                  {`每百万 tok 省 Δc：$${savings.toFixed(2)}`}
+                </div>
+                <div className="sub-toolbar" style={{ marginBottom: 0 }}>
+                  <button type="button" className="seg-btn" onClick={() => setSavings((v) => Math.max(0.05, Number((v - 0.05).toFixed(2))))}>− $0.05</button>
+                  <button type="button" className="seg-btn" onClick={() => setSavings((v) => Math.min(0.5, Number((v + 0.05).toFixed(2))))}>+ $0.05</button>
+                </div>
+              </div>
+              <div className="panel-box" style={{ padding: '8px 10px' }}>
+                <div className="mono" style={{ fontSize: '0.72rem', color: 'var(--ink-subtle)', marginBottom: 6 }}>
+                  {`部署规模：${servers} 台`}
+                </div>
+                <div className="sub-toolbar" style={{ marginBottom: 0 }}>
+                  <button type="button" className="seg-btn" onClick={() => setServers((v) => Math.max(20, v - 20))}>− 20 台</button>
+                  <button type="button" className="seg-btn" onClick={() => setServers((v) => Math.min(400, v + 20))}>+ 20 台</button>
+                </div>
+              </div>
+            </div>
+          </FormulaDetailFold>
         </div>
 
         <div className="vlm-kpi-grid" style={{ marginTop: 10 }}>
@@ -327,9 +427,21 @@ V^* &= \alpha \times R
             liveStrip={<span className="mono">{`H100 NVLink：2 μs × 450 GB/s = 900 KB ≈ ${nvlink.vStarKiB.toFixed(1)} KiB（当前 ${msgKiB} KiB）`}</span>}
           >
             <FormulaDetailFold title="每个符号含义与为何带宽越高拐点越难跨？" tag="符号 + 反直觉" tone="#7ab3f8" defaultOpen={false}>
-              <div className="formula-subgrid">
-                <div className="formula-subcard"><div className="formula-subcard-title" style={{ color: '#d4735e' }}>α（固定启动费）</div>握手、发包和协议处理的时间（NVLink 约 <code>2 μs</code>），哪怕只传 1 字节也得先交。</div>
-                <div className="formula-subcard"><div className="formula-subcard-title" style={{ color: '#7ab3f8' }}>V* = α × R（收支打平点）</div>当传输时间 <code>V/R</code> 刚好等于启动费 <code>α</code> 时得出；带宽 <code>R</code> 越大，传完同量数据越快，反而更显得 <code>α</code> 扎眼！</div>
+              <div className="formula-breakdown">
+                <ul className="formula-sym-list">
+                  <li className="formula-sym-item">
+                    <span className="formula-sym-badge">α</span>
+                    <span className="formula-sym-text"><strong>固定启动延迟</strong>：握手、发包和协议处理开销（NVLink 约 <code>2 μs</code>），哪怕只传 1 字节也得先交这笔钱。</span>
+                  </li>
+                  <li className="formula-sym-item">
+                    <span className="formula-sym-badge">V ÷ R</span>
+                    <span className="formula-sym-text"><strong>真正带宽传输耗时</strong>：数据体积 <code>V</code> 除以链路带宽 <code>R</code>（450 GB/s）。</span>
+                  </li>
+                  <li className="formula-sym-item">
+                    <span className="formula-sym-badge">V* = α × R</span>
+                    <span className="formula-sym-text"><strong>收支打平点</strong>：当 <code>V/R = α</code> 时得出。物理带宽 <code>R</code> 越高，传数据越快，反而把固定启动费 <code>α</code> 衬托得更显眼！</span>
+                  </li>
+                </ul>
               </div>
             </FormulaDetailFold>
           </FormulaStepCard>
@@ -353,10 +465,19 @@ V^* &= \frac{F_0}{c_{\mathrm{GPU}} - c_{\mathrm{ASIC}}} = \frac{F_0}{\Delta c}
             summary="一次性流片研发费 F₀ 除以每个 Token 省下来的差价 Δc，就是必须连续卖出的总 Token 数。在模型几个月一迭代的时代，冻结权重整整 1 年不改很难，除非是超大规模的稳定主干业务。"
             liveStrip={<span className="mono">{`$${nreM.toFixed(1)}M ÷ ($${savings.toFixed(2)}/1M tok) = ${asic.breakevenTrillion.toFixed(1)}T tokens`}</span>}
           >
-            <FormulaDetailFold title="跨代通用卡性价比判据" tag="选型不等式" tone="#52d1a0">
-              <p style={{ margin: 0, fontSize: '0.82rem', color: 'var(--ink-muted)', lineHeight: 1.6 }}>
-                若两款现成芯片都没有流片费，则 A 卡比 B 卡完成同样任务更省钱的条件是 <code>c_A / c_B &lt; t_B / t_A</code>（涨价倍率 &lt; 提速倍率）；若利用率不同，则需各自除以平均利用率 <code>u_A, u_B</code>。
-              </p>
+            <FormulaDetailFold title="每个符号含义与跨代通用卡性价比判据" tag="符号 + 选型" tone="#52d1a0">
+              <div className="formula-breakdown">
+                <ul className="formula-sym-list">
+                  <li className="formula-sym-item">
+                    <span className="formula-sym-badge">F₀ ÷ Δc</span>
+                    <span className="formula-sym-text"><strong>回本所需总 Token 量</strong>：流片研发费 <code>F₀</code> 除以每 Token 省下的成本差 <code>Δc = c_GPU − c_ASIC</code>（<code>$4M ÷ $0.10/1M = 40T tokens</code>）。</span>
+                  </li>
+                  <li className="formula-sym-item">
+                    <span className="formula-sym-badge">通用卡判据</span>
+                    <span className="formula-sym-text">若无流片费，A 卡比 B 卡更省钱的条件是 <code>c_A / c_B &lt; t_B / t_A</code>（涨价倍率 &lt; 提速倍率），利用率不同时需各除 <code>u_A, u_B</code>。</span>
+                  </li>
+                </ul>
+              </div>
             </FormulaDetailFold>
           </FormulaStepCard>
         </div>

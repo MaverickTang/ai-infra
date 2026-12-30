@@ -41,15 +41,15 @@ export default function RuntimeGraphStep({ onJumpChapter }) {
           单卡算子优化到极致，有时总耗时却几乎不动——因为 CPU 每派 1 次活要 20 μs，GPU 算完 5 μs 只能干等（<strong>Host-bound</strong>）。哪怕开启 <strong>CUDA Graph</strong> 省掉发射费，大输入拷贝（2X 字节）超过 <strong>12.82 MiB</strong> 也会倒亏；动态形状则要在通用、2 的幂次分桶与精确特化之间卡住拐点。
         </p>
         <div className="step-lead-meta">
-          <span><code>Host-bound</code>= 瓶颈在 CPU 派活太慢，不在 GPU 算得慢</span>
-          <span><code>CUDA Graph</code>= 把一串 Kernel 录成整张图一次重放（绑定固定显存地址）</span>
-          <span><code>D2D 拷贝</code>= GPU 显存内部搬运（读 X + 写 X = 2X 字节）</span>
+          <span><code>Host-bound</code>（主机端受限：CPU 派活速度拖慢 GPU）</span>
+          <span><code>CUDA Graph</code>（计算图录制重放：一次提交整串 Kernel，绑死固定显存地址）</span>
+          <span><code>D2D Copy</code>（Device-to-Device 显存内部拷贝：读 X + 写 X = 2X 字节）</span>
         </div>
       </div>
 
       {/* Lab A: Host-Bound & CUDA Graph */}
       <div className="panel-box">
-        <div className="mono panel-kicker">实验 A · Host-Bound 伪瓶颈（N=100 步） & CUDA Graph 拷贝拐点</div>
+        <div className="mono panel-kicker">瓶颈定位 · Host-Bound 伪瓶颈（N=100 步） & CUDA Graph 拷贝拐点</div>
         <div className="sub-toolbar">
           <button type="button" className="seg-btn" onClick={() => { setTHostUs(20); setTGpuUs(20); }}>
             基线 (CPU 20 / GPU 20)
@@ -211,7 +211,7 @@ export default function RuntimeGraphStep({ onJumpChapter }) {
 
       {/* Lab B: Dynamic Shape Bucketing Crossover */}
       <div className="panel-box">
-        <div className="mono panel-kicker">实验 B · 动态形状 M=5632 三策略交点（通用 vs 分桶 8192 vs 精确特化）</div>
+        <div className="mono panel-kicker">策略交点 · 动态形状 M=5632 三策略对比（通用 vs 分桶 8192 vs 精确特化）</div>
 
         <div className="vlm-slider-row">
           <span className="mono">{`运行组数 r：${rCount} 组 → 当前最优：${dyn.best}`}</span>

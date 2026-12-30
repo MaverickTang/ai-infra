@@ -53,11 +53,26 @@ export default function StartupMigrateFinaleStep({ onJumpChapter }) {
         <p>
           线上服务“稳态跟得上到达率 λ = 3.5 req/s”还不够——冷启动 10 秒就先攒下 <strong>35 单积压</strong>，想在 60 秒内排空必须有 <strong>μ ≥ 4.20 req/s</strong>。只有直连 PD（<code>4.55</code>）能在 <strong>{`${dPd.totalSec.toFixed(1)} s`}</strong> 过线；而扩容时给 D Worker 做热迁移，真正耗大头的是 <strong>9.0 s 的 TP 重建</strong>，不是传输 KV。
         </p>
+        <div className="step-lead-meta">
+          <span><code>TP</code>（Tensor Parallelism，张量并行）/ <code>Cold Start</code>（冷启动加载权重与建图）</span>
+          <span><code>Live Migration</code>（热迁移：不停机把活跃请求与 KV 迁往新卡）</span>
+        </div>
+      </div>
+
+      <div className="explain-grid">
+        <div className="explain-card">
+          <strong style={{ color: '#d4735e' }}>底层原理：只要 μ &gt; λ 就能准时恢复吗？</strong>
+          <p>错！稳态只要求“不发散”，但故障重启/冷启动时机器前 10 秒一单都接不了，门外已经排起 <code>35</code> 单长队。如果服务能力 <code>μ</code> 只比到达率 <code>λ</code> 高一丁点，每秒只能净还零点几单旧账，排空时间就会拖长到几百秒，直接击穿 SLA（Service Level Agreement，服务等级协议）期限。</p>
+        </div>
+        <div className="explain-card">
+          <strong style={{ color: '#52d1a0' }}>破局机制与工程代价</strong>
+          <p>既要“高净排空余量”（<code>μ − λ</code>），也要把冷启动 <code>T<sub>s</sub></code> 压短（权重快照预热、CUDA Graph 缓存）。在给活跃 D Worker 做热迁移时，带宽 ≥ 200 GbE 后 KV 追赶仅需 <code>1.66 s</code>，真正的瓶颈往往转移到软件侧 <code>9.0 s</code> 的 TP 通信域与算子初始化。</p>
+        </div>
       </div>
 
       {/* Lab A: Startup Backlog Triangle SVG */}
       <div className="panel-box">
-        <div className="mono panel-kicker">实验 A · 启动冷加载积压三角形（λ = 3.5 req/s · 期限 60 s）</div>
+        <div className="mono panel-kicker">物理规律 · 启动冷加载积压三角形（λ = 3.5 req/s · 期限 60 s）</div>
         <div className="sub-toolbar">
           <button type="button" className={`seg-btn ${muUser === 4.55 ? 'active' : ''}`} onClick={() => setMuUser(4.55)}>
             直连 PD (4.55)
@@ -74,9 +89,13 @@ export default function StartupMigrateFinaleStep({ onJumpChapter }) {
           <span className="mono">{`当前服务率 μ = ${muUser.toFixed(2)} req/s（启动 ${startupSec}s → 积压 ${dUser.backlogAtReady.toFixed(0)} 单 · 过线需 μ ≥ ${dUser.minMuForDeadline.toFixed(2)}）`}</span>
           <input type="range" min="2.5" max="6.0" step="0.05" value={muUser} onChange={(e) => setMuUser(Number(e.target.value))} />
         </div>
-        <div className="vlm-slider-row">
-          <span className="mono">{`冷启动耗时 T_s = ${startupSec} s`}</span>
-          <input type="range" min="4" max="20" step="1" value={startupSec} onChange={(e) => setStartupSec(Number(e.target.value))} />
+        <div className="sub-toolbar" style={{ marginTop: 4, marginBottom: 4 }}>
+          <span className="mono" style={{ fontSize: '0.72rem', color: 'var(--ink-subtle)' }}>{`冷启动耗时 T_s = ${startupSec} s：`}</span>
+          {[4, 10, 20].map((s) => (
+            <button key={s} type="button" className={`seg-btn ${startupSec === s ? 'active' : ''}`} onClick={() => setStartupSec(s)}>
+              {`${s} s`}
+            </button>
+          ))}
         </div>
 
         <div className="svg-wrap wide-scroll" style={{ marginTop: 8 }}>
@@ -140,7 +159,7 @@ export default function StartupMigrateFinaleStep({ onJumpChapter }) {
 
       {/* Lab B: Live Migration Catch-up */}
       <div className="panel-box">
-        <div className="mono panel-kicker">实验 B · 活跃 D Worker 热迁移追赶（存量 41.1 GB · 生成速率 0.172 GB/s · 软件准备 9.0 s）</div>
+        <div className="mono panel-kicker">瓶颈定位 · 活跃 D Worker 热迁移追赶（存量 41.1 GB · 生成速率 0.172 GB/s · 软件准备 9.0 s）</div>
         <div className="sub-toolbar">
           <button type="button" className={`seg-btn ${migLink === 25 ? 'active' : ''}`} onClick={() => setMigLink(25)}>
             200 GbE (25 GB/s)
@@ -180,10 +199,11 @@ T_{\mathrm{catch}} &= \frac{V_{\mathrm{KV}}}{B_{\mathrm{link}} - g}
             summary="两条公式本质完全一致：分子是“已经攒下的欠账”，分母是“每秒净还账速度”。只要还账速度 ≤ 0，积压永远清不完！"
             liveStrip={<span>{`当前总耗时 = ${startupSec}s + ${dUser.diverges ? '∞' : `${dUser.drainSec.toFixed(1)}s`}；热迁移追平 = ${mig.catchupSec.toFixed(2)} s`}</span>}
           >
-            <FormulaDetailFold title="总完成时刻为何还要加回启动时间 T_s？" tag="边界检查" tone="#d4735e" defaultOpen={false}>
-              <ul>
-                <li><code>T_drain</code> 是服务起来之后<strong>还清积压</strong>所需的时长；加上冷启动本身消耗的 <code>T_s</code>（10 s），才是从故障发生算起的总恢复时刻。</li>
-                <li>分母 <code>μ − λ</code> 或 <code>B_link − g</code>（其中 <code>g</code> 是迁移期间活跃 KV 的增长速率）是“边进边出”的净消化速率；只要接近 0，排空时间就急剧发散。</li>
+            <FormulaDetailFold title="符号逐项拆解：总完成时刻为何还要加回启动时间 T_s？" tag="边界检查" tone="#d4735e" defaultOpen={false}>
+              <ul className="formula-sym-list">
+                <li><strong>分子 <code>λ · T<sub>s</sub></code> 与 <code>V<sub>KV</sub></code></strong>：都是“开始追赶之前已经攒下的欠账”。前者是冷启动 <code>T<sub>s</sub></code> 秒内新涌入的请求数（<code>3.5 × 10 = 35</code> 单），后者是迁移开始时卡上已有的存量 KV（<code>41.1 GB</code>）。</li>
+                <li><strong>分母 <code>μ − λ</code> 与 <code>B<sub>link</sub> − g</code></strong>：因为追赶期间新需求还在不断产生，真正能用来“还旧账”的只有净速率（服务能力减去到达率 <code>λ</code>，或网络带宽减去 KV 增长率 <code>g = 0.172 GB/s</code>）。分母 ≤ 0 时积压永远发散。</li>
+                <li><strong>总恢复时刻</strong>：<code>T<sub>drain</sub></code> 只是还账用时；加上冷启动本身的 <code>T<sub>s</sub></code>，才是业务真正恢复正常的总时长。</li>
               </ul>
             </FormulaDetailFold>
           </FormulaStepCard>

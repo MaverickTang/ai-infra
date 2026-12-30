@@ -42,7 +42,19 @@ export default function CapacityBudgetStep() {
           从这一节起切到原书主力算例 <strong>DeepSeek-R1-Distill-Llama-70B @ H100 80 GB</strong>。动手算速度之前先查生死线：模型权重、全员历史 KV 与临时工作区三笔账加起来，到底塞不塞得进这张卡？
         </p>
         <div className="step-lead-meta">
-          <span>口径对照：本节 <code>73.73 GB</code> 是含分组缩放因子与 BF16 保留层的精确体积；第 4～5 节做心算直觉时取 <code>70 GB</code> 近似（<code>70B × 1 B</code>），两者结论完全一致。</span>
+          <span><code>OOM</code>（Out Of Memory，显存溢出） / <code>M_cap</code>（单卡可用显存上限）</span>
+          <span>口径对照：本节 <code>73.73 GB</code> 是含分组缩放因子与 BF16 保留层的精确体积；第 4～5 节心算取 <code>70 GB</code> 近似（<code>70B × 1 B</code>），结论一致。</span>
+        </div>
+      </div>
+
+      <div className="explain-grid">
+        <div className="explain-card">
+          <strong style={{ color: '#7ab3f8' }}>底层原理：为何连 1 个字都还没吐就可能爆显存？</strong>
+          <p>推理启动时，整份冻结权重 <code>W</code> 必须常驻显存（70B BF16 就要 <code>141.1 GB</code>，直接爆掉 80 GB 的 H100）。此外还得给每位并发用户预留历史 KV 缓存（随 <code>B × 上下文长度</code> 增长）以及临时算子工作区（约 2 GB）——三笔账加起来一旦越过 <code>M_cap</code> 就报 OOM。</p>
+        </div>
+        <div className="explain-card">
+          <strong style={{ color: '#52d1a0' }}>破局机制与工程代价</strong>
+          <p>单卡装不下有三条路：<strong>低精度量化</strong>（BF16→8-bit 砍半到 <code>73.73 GB</code>，略损精度）、<strong>张量并行拆多卡</strong>（用互联带宽换容量）、或<strong>控制并发/上下文上限</strong>。先算清容量生死线，再谈后面的速度优化。</p>
         </div>
       </div>
 
@@ -129,16 +141,20 @@ export default function CapacityBudgetStep() {
               onChange={(e) => setCtx(Number(e.target.value))}
             />
           </div>
-          <div className="vlm-slider-row">
-            <span className="mono">{`并发用户 B：${batch}`}</span>
-            <input
-              type="range"
-              min="1"
-              max="32"
-              step="1"
-              value={batch}
-              onChange={(e) => setBatch(Number(e.target.value))}
-            />
+          <div className="ctrl-row" style={{ justifyContent: 'space-between' }}>
+            <span className="mono ctrl-label">{`并发用户 B：${batch}`}</span>
+            <div className="ctrl-pills">
+              {[1, 4, 8, 16, 32].map((b) => (
+                <button
+                  key={b}
+                  type="button"
+                  className={`seg-btn ${batch === b ? 'active' : ''}`}
+                  onClick={() => setBatch(b)}
+                >
+                  {`${b}`}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
 

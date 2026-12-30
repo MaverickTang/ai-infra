@@ -43,9 +43,15 @@ export default function KvCacheBoomStep() {
             <span className="mono">{`提示词 H：${H}`}</span>
             <input type="range" min="512" max="16384" step="512" value={H} onChange={(e) => setH(Number(e.target.value))} />
           </div>
-          <div className="vlm-slider-row">
-            <span className="mono">{`生成词数 G：${G}`}</span>
-            <input type="range" min="65" max="2049" step="64" value={G} onChange={(e) => setG(Number(e.target.value))} />
+          <div className="ctrl-row" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 4 }}>
+            <span className="mono ctrl-label">{`生成词数 G：${G}`}</span>
+            <div className="ctrl-pills">
+              {[65, 513, 1025, 2049].map((g) => (
+                <button key={g} type="button" className={`seg-btn ${G === g ? 'active' : ''}`} onClick={() => setG(g)}>
+                  {`${g}`}
+                </button>
+              ))}
+            </div>
           </div>
           <div className="vlm-slider-row">
             <span className="mono">{`并发用户 B：${batch}`}</span>

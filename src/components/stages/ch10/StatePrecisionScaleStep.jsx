@@ -39,13 +39,26 @@ export default function StatePrecisionScaleStep() {
           推理只要把权重放进显存就能跑，训练却得额外养着梯度、FP32 主权重和 Adam 两份动量状态——<code>Qwen3-8B</code> 瞬间膨胀 <strong>8×</strong> 到 <strong>131.1 GB（122.1 GiB）</strong>，而 FP8 只压矩阵操作数副本（16.4→8.2 GB），救不了常驻账本。加卡也不是万能药：batch 撞上梯度噪声上限后，弱扩到 1536 卡也只快 <strong>1.64×</strong>（12.1 天）。
         </p>
         <div className="step-lead-meta">
-          <span>跨章口径对照：本章默认使用 <strong>BF16 梯度（16 B/参）</strong>；第 3 章内存估算用的是 <strong>FP32 梯度（18 B/参）</strong>，多出的 2 B/参就是梯度精度差异（详见实验 A 与第 2 步切换器）。<code>B_noise</code>（梯度噪声尺度）直觉上是“batch 大到多少后梯度里的随机噪声已经压得足够低，再继续放大 batch 几乎不再减少收敛所需步数”。</span>
+          <span><code>FP8 / BF16 / FP32</code>（8 位浮点 / 16 位脑浮点 / 32 位单精度浮点）</span>
+          <span><code>Adam m / v</code>（Adaptive Moment Estimation，一阶动量与二阶方差状态，各占 4 B/参）</span>
+          <span><code>B_noise</code>（梯度噪声尺度：batch 大到足够压低随机噪声的阈值）</span>
+        </div>
+      </div>
+
+      <div className="explain-grid">
+        <div className="explain-card">
+          <strong style={{ color: '#7ab3f8' }}>底层原理：为何训练显存瞬间暴涨 8×？</strong>
+          <p>推理时权重只读，<code>Qwen3-8B</code> 用 BF16 只占 <code>16.4 GB</code>；但训练为了稳定更新权重，必须保留一份高精度 FP32 主权重（4 B/参）防止微小梯度被舍入吃掉，再加上两份 Adam 动量状态 <code>m, v</code>（共 8 B/参）和梯度（2 B/参），合起来常驻 <code>16 B/参 = 131.1 GB</code>（若用 FP32 梯度则为第 3 章的 <code>18 B/参</code>）。FP8 只压缩矩阵乘副本，救不了主权重和动量账本。</p>
+        </div>
+        <div className="explain-card">
+          <strong style={{ color: '#eab354' }}>破局机制与工程代价</strong>
+          <p>加速训练有两条路：<strong>弱扩展</strong>靠放大全局 batch 换更少步数，但一旦越过临界批大小 <code>B_noise</code>，梯度已足够平滑，继续加卡也压不破最少收敛步数 <code>S_min</code>（1536 卡只快 1.64×）；<strong>强扩展</strong>固定全局 batch 把单卡切小，但固定通信/调度等待占比会迅速飙升，吞掉并行收益。</p>
         </div>
       </div>
 
       {/* Lab A: Qwen3-8B 5-state stacked bar */}
       <div className="panel-box">
-        <div className="mono panel-kicker">实验 A · Qwen3-8B 全参数训练常驻状态分解（16 B/参 = 131.1 GB = 8× 推理权重）</div>
+        <div className="mono panel-kicker">账本拆解 · Qwen3-8B 全参数训练常驻状态分解（16 B/参 = 131.1 GB = 8× 推理权重）</div>
         <div className="ch4-stacked-wrap" style={{ marginTop: 8 }}>
           <div className="ch4-stacked-bar">
             {TRAINING_STATES_QWEN8B.map((st) => (
@@ -91,7 +104,7 @@ export default function StatePrecisionScaleStep() {
 
       {/* Lab B: Critical Batch Size Weak vs Strong Scaling */}
       <div className="panel-box">
-        <div className="mono panel-kicker">实验 B · 临界 batch size 划清弱扩展 vs 强扩展（100B token · 48 卡基准 19.4 天）</div>
+        <div className="mono panel-kicker">物理边界 · 临界 batch size 划清弱扩展 vs 强扩展（100B token · 48 卡基准 19.4 天）</div>
         <div className="sub-toolbar">
           <button type="button" className={`seg-btn ${bNoiseM === 2 ? 'active' : ''}`} onClick={() => setBNoiseM(2)}>
             B_noise = 2M token (弱扩上限 1.64×)
@@ -178,10 +191,11 @@ B_{\mathrm{crit}} &= \frac{E_{\min}}{S_{\min}}
             summary="batch 远小于临界值 B_noise 时，放大 batch 几乎能让步数减半；一旦超过 B_noise，步数再怎么拼命加卡也降不到 S_min 以下。"
             liveStrip={<span>{`当前 B_noise=${bNoiseM}M → S_min=${Math.round(cur.sMin)}, E_min=${cur.eMinB.toFixed(2)}B, 上限 ${cur.weakMaxSpeedup.toFixed(2)}×`}</span>}
           >
-            <FormulaDetailFold title="为什么弱扩展和强扩展差这么多？">
-              <ul>
-                <li><strong>弱扩展</strong>：每卡工作量不变，靠放大全局 batch 减步数，卡数到 1536 也撞死在梯度噪声墙上（12.1 天）。</li>
-                <li><strong>强扩展</strong>：全局 batch 固定在 384 条序列，单卡工作随卡数线性砍小（0.8 天），直到固定通信/输入等待 <code>0.58 s</code> 占比飙升到 <code>26.6%</code>。</li>
+            <FormulaDetailFold title="符号逐项拆解：为何弱扩展和强扩展差这么多？">
+              <ul className="formula-sym-list">
+                <li><strong><code>S / S_min</code> 与 <code>E / E_min</code></strong>：<code>S</code> 是实际更新步数，<code>S_min</code> 是即使无限放大 batch 也绕不开的最少步数；<code>E</code> 是总训练样本数，<code>E_min</code> 是最小样本下界。两者构成经验双曲线——越往右压步数，白算的样本就越多。</li>
+                <li><strong><code>B_crit = E_min / S_min</code></strong>：临界批大小，把“加卡几乎线性变快”与“撞上梯度噪声墙”一刀切开。</li>
+                <li><strong>弱扩展 vs 强扩展</strong>：弱扩展到 1536 卡仍困在 <code>12.1 天</code>；强扩展固定全局 batch（384 条）压到 <code>0.8 天</code>，但固定等待 <code>0.58 s</code> 占比飙至 <code>26.6%</code>。</li>
               </ul>
             </FormulaDetailFold>
           </FormulaStepCard>
@@ -202,10 +216,11 @@ M_{\mathrm{peak},i} = \max_t \bigl[&M_{\mathrm{persist},i}(t) + M_{\mathrm{act},
 \end{aligned}`}
             summary="常驻训练状态（16N）、前向留给反向的激活、收集参数的临时缓冲区，谁在同一时刻并存就要一起占空间！"
           >
-            <FormulaDetailFold title="16 B/参 vs 18 B/参：各字节分别存了什么？" tag="字节拆账" tone="#7ab3f8" defaultOpen={false}>
-              <ul>
-                <li><strong>常驻 16 B/参（本章 BF16 梯度口径）</strong>：BF16 权重 <code>2 B</code> + BF16 梯度 <code>2 B</code> + FP32 主权重 <code>4 B</code> + Adam <code>m / v</code> 两份 FP32 动量 <code>8 B</code> = <code>16 B</code>。若改存 FP32 梯度（第 3 章口径），梯度变 <code>4 B</code>，合计 <code>18 B/参</code>。</li>
-                <li><strong>max<sub>t</sub>[·] 的陷阱</strong>：OOM 发生在“三项之和同时达到最高的那一瞬间”，而不是平均值——例如前向最深层还没释放激活时，临时收集本层权重就会顶破上限。</li>
+            <FormulaDetailFold title="16 B/参 vs 18 B/参：各字节与 max_t[·] 拆账" tag="字节拆账" tone="#7ab3f8" defaultOpen={false}>
+              <ul className="formula-sym-list">
+                <li><strong><code>M_persist</code>（常驻 16 B/参，BF16 梯度口径）</strong>：BF16 权重 <code>2 B</code> + BF16 梯度 <code>2 B</code> + FP32 主权重 <code>4 B</code> + Adam <code>m / v</code> 两份 FP32 动量 <code>8 B</code> = <code>16 B</code>。若改存 FP32 梯度（第 3 章口径），梯度变 <code>4 B</code>，合计 <code>18 B/参</code>。</li>
+                <li><strong><code>M_act</code> + <code>M_temp</code></strong>：分别是前向留给反向算梯度的激活值，以及 ZeRO-3/通信时临时拼装整层权重的缓冲区。</li>
+                <li><strong><code>max_t[·]</code> 陷阱</strong>：OOM（Out Of Memory，显存溢出）发生在“三项之和<strong>同一瞬间</strong>冲顶”的时刻，而不是平均值——比如前向最深处还没释放激活、却刚好又要拉入本层临时权重。</li>
               </ul>
             </FormulaDetailFold>
           </FormulaStepCard>

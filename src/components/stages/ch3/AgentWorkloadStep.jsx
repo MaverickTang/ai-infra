@@ -53,19 +53,31 @@ export default function AgentWorkloadStep() {
 
       {/* Lab A: Serial vs Parallel Critical Path Gantt */}
       <div className="panel-box">
-        <div className="mono panel-kicker">实验 A · Agent 调用两个工具：串行 vs 并行关键路径 & 占坑面积</div>
+        <div className="mono panel-kicker">关键路径 · Agent 调用两个工具：串行 vs 并行 & 占坑面积</div>
         <div className="stage-grid-3">
-          <div className="vlm-slider-row">
-            <span className="mono">{`工具 A 耗时：${tA} s`}</span>
-            <input type="range" min="1" max="15" step="1" value={tA} onChange={(e) => setTA(Number(e.target.value))} />
+          <div className="ctrl-row" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 4 }}>
+            <span className="mono ctrl-label">{`工具 A 耗时：${tA} s`}</span>
+            <div className="ctrl-pills">
+              {[2, 6, 10, 15].map((v) => (
+                <button key={v} type="button" className={`seg-btn ${tA === v ? 'active' : ''}`} onClick={() => setTA(v)}>
+                  {`${v}s`}
+                </button>
+              ))}
+            </div>
           </div>
           <div className="vlm-slider-row">
             <span className="mono">{`工具 B 耗时：${tB} s`}</span>
             <input type="range" min="1" max="15" step="1" value={tB} onChange={(e) => setTB(Number(e.target.value))} />
           </div>
-          <div className="vlm-slider-row">
-            <span className="mono">{`会话 KV：${kvGiB} GiB`}</span>
-            <input type="range" min="1" max="8" step="1" value={kvGiB} onChange={(e) => setKvGiB(Number(e.target.value))} />
+          <div className="ctrl-row" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 4 }}>
+            <span className="mono ctrl-label">{`会话 KV：${kvGiB} GiB`}</span>
+            <div className="ctrl-pills">
+              {[1, 2, 4, 8].map((v) => (
+                <button key={v} type="button" className={`seg-btn ${kvGiB === v ? 'active' : ''}`} onClick={() => setKvGiB(v)}>
+                  {`${v}G`}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
 
@@ -207,18 +219,26 @@ export default function AgentWorkloadStep() {
       {/* Lab B: Jevons Paradox + Jev No-Decode Miracle */}
       <div className="stage-grid-2">
         <div className="panel-box">
-          <div className="mono panel-kicker">实验 B · Jevons 悖论（单价跌了却用得更猛）：跌 10 倍反而贵 25%？</div>
+          <div className="mono panel-kicker">成本悖论 · Jevons 悖论（单价跌了却用得更猛）：跌 10 倍反而贵 25%？</div>
           <div className="vlm-slider-row">
             <span className="mono">{`单价倍率：${priceScale}×`}</span>
             <input type="range" min="0.1" max="1" step="0.1" value={priceScale} onChange={(e) => setPriceScale(Number(e.target.value))} />
           </div>
-          <div className="vlm-slider-row" style={{ marginTop: 6 }}>
-            <span className="mono">{`Token 膨胀：${tokenScale}×`}</span>
-            <input type="range" min="1" max="40" step="1" value={tokenScale} onChange={(e) => setTokenScale(Number(e.target.value))} />
+          <div className="sub-toolbar" style={{ marginTop: 8, marginBottom: 4 }}>
+            <span className="mono" style={{ fontSize: '0.72rem', color: 'var(--ink-subtle)' }}>膨胀：</span>
+            {[1, 5, 20, 40].map((v) => (
+              <button key={v} type="button" className={`seg-btn ${tokenScale === v ? 'active' : ''}`} onClick={() => setTokenScale(v)}>
+                {`${v}×`}
+              </button>
+            ))}
           </div>
-          <div className="vlm-slider-row" style={{ marginTop: 6 }}>
-            <span className="mono">{`成功率：${(pOld * 100).toFixed(0)}% → ${(pNew * 100).toFixed(0)}%`}</span>
-            <input type="range" min="0.5" max="1" step="0.05" value={pNew} onChange={(e) => setPNew(Number(e.target.value))} />
+          <div className="sub-toolbar" style={{ marginTop: 4, marginBottom: 4 }}>
+            <span className="mono" style={{ fontSize: '0.72rem', color: 'var(--ink-subtle)' }}>{`成功率 ${Math.round(pOld * 100)}%→`}</span>
+            {[0.6, 0.8, 0.9, 1.0].map((v) => (
+              <button key={v} type="button" className={`seg-btn ${Math.abs(pNew - v) < 0.01 ? 'active' : ''}`} onClick={() => setPNew(v)}>
+                {`${Math.round(v * 100)}%`}
+              </button>
+            ))}
           </div>
           <div className="lens-explain" style={{ marginTop: 10 }}>
             <strong style={{ color: sc.cheaper ? '#63d48c' : '#d4735e' }}>

@@ -37,7 +37,7 @@ export default function MultimodalWorkloadStep() {
 
       {/* Main Interactive VLM 3-State Lab */}
       <div className="panel-box">
-        <div className="mono panel-kicker">实验 · Qwen3-VL-4B 三种图片形态体积对比（patch=16, 2×2 合并, 4 层 DeepStack, c_KV=144 KiB）</div>
+        <div className="mono panel-kicker">形态对照 · Qwen3-VL-4B 三种图片形态体积对比（patch=16, 2×2 合并, 4 层 DeepStack, c_KV=144 KiB）</div>
 
         <div className="sub-toolbar">
           <button type="button" className={`seg-btn ${imgCount === 1 && res === 640 && textToks === 0 ? 'active' : ''}`} onClick={() => { setImgCount(1); setRes(640); setTextToks(0); }}>
@@ -58,9 +58,15 @@ export default function MultimodalWorkloadStep() {
             <span className="mono">{`图片张数：${imgCount} 张`}</span>
             <input type="range" min="1" max="8" step="1" value={imgCount} onChange={(e) => setImgCount(Number(e.target.value))} />
           </div>
-          <div className="vlm-slider-row">
-            <span className="mono">{`配套文本：${textToks} tok`}</span>
-            <input type="range" min="0" max="1600" step="200" value={textToks} onChange={(e) => setTextToks(Number(e.target.value))} />
+          <div className="ctrl-row" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 4 }}>
+            <span className="mono ctrl-label">{`配套文本：${textToks} tok`}</span>
+            <div className="ctrl-pills">
+              {[0, 400, 800, 1600].map((v) => (
+                <button key={v} type="button" className={`seg-btn ${textToks === v ? 'active' : ''}`} onClick={() => setTextToks(v)}>
+                  {`${v}`}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
 

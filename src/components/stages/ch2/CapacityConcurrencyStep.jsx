@@ -112,9 +112,15 @@ export default function CapacityConcurrencyStep({ onJumpChapter }) {
                 <span className="mono">{`上下文长度 S：${ctx}`}</span>
                 <input type="range" min="1024" max="32768" step="1024" value={ctx} onChange={(e) => setCtx(Number(e.target.value))} />
               </div>
-              <div className="vlm-slider-row">
-                <span className="mono">{`工作区预留：${wsGiB} GiB`}</span>
-                <input type="range" min="1" max="8" step="1" value={wsGiB} onChange={(e) => setWsGiB(Number(e.target.value))} />
+              <div className="ctrl-row" style={{ justifyContent: 'space-between' }}>
+                <span className="mono ctrl-label">{`工作区：${wsGiB} GiB`}</span>
+                <div className="ctrl-pills">
+                  {[1, 2, 4].map((w) => (
+                    <button key={w} type="button" className={`seg-btn ${wsGiB === w ? 'active' : ''}`} onClick={() => setWsGiB(w)}>
+                      {`${w}G`}
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
 
@@ -268,15 +274,27 @@ export default function CapacityConcurrencyStep({ onJumpChapter }) {
         ) : (
           <>
             <div className="stage-grid-3">
-              <div className="vlm-slider-row">
-                <span className="mono">{`显卡容量 C：${revCapGB} GB`}</span>
-                <input type="range" min="16" max="96" step="8" value={revCapGB} onChange={(e) => setRevCapGB(Number(e.target.value))} />
+              <div className="ctrl-row" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 4 }}>
+                <span className="mono ctrl-label">{`显卡容量 C：${revCapGB} GB`}</span>
+                <div className="ctrl-pills">
+                  {[24, 32, 80, 96].map((c) => (
+                    <button key={c} type="button" className={`seg-btn ${revCapGB === c ? 'active' : ''}`} onClick={() => setRevCapGB(c)}>
+                      {`${c}G`}
+                    </button>
+                  ))}
+                </div>
               </div>
-              <div className="vlm-slider-row">
-                <span className="mono">{`目标并发 B：${revBatch} 条`}</span>
-                <input type="range" min="1" max="16" step="1" value={revBatch} onChange={(e) => setRevBatch(Number(e.target.value))} />
+              <div className="ctrl-row" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 4 }}>
+                <span className="mono ctrl-label">{`目标并发 B：${revBatch} 条`}</span>
+                <div className="ctrl-pills">
+                  {[1, 4, 8, 16].map((b) => (
+                    <button key={b} type="button" className={`seg-btn ${revBatch === b ? 'active' : ''}`} onClick={() => setRevBatch(b)}>
+                      {`${b}`}
+                    </button>
+                  ))}
+                </div>
               </div>
-              <div className="ctrl-pills">
+              <div className="ctrl-pills" style={{ alignItems: 'flex-end' }}>
                 {[2, 1, 0.5].map((bw) => (
                   <button key={bw} type="button" className={`seg-btn ${revBw === bw ? 'active' : ''}`} onClick={() => setRevBw(bw)}>
                     {bw === 2 ? 'BF16 (2B)' : bw === 1 ? '8-bit (1B)' : '4-bit (0.5B)'}

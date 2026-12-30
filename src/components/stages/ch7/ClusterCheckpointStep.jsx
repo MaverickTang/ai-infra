@@ -50,11 +50,26 @@ export default function ClusterCheckpointStep({ onJumpChapter }) {
         <p>
           把视野拉远到千卡与万卡：给 1,024 卡训练配上 <strong>64 卡超节点</strong>后，域内预归约把跨超节点同步从 <strong>0.318 s 砍到 0.069 s</strong>（整步吞吐 <strong>+36.1%</strong>）；而规模越大越要防硬件故障——<strong>Young-Daly 公式</strong>精准算出“存太勤拖慢进度、存太稀返工惨重”的 U 型谷底最优间隔。第二幕「芯片与集群」至此收官，下一站进入推理与训练软件系统。
         </p>
+        <div className="step-lead-meta">
+          <span><code>MTBF</code>（Mean Time Between Failures，集群平均无故障时间）</span>
+          <span><code>Checkpoint</code>（检查点快照落盘）/ <code>DP / TP</code>（数据并行 / 张量并行）</span>
+        </div>
+      </div>
+
+      <div className="explain-grid">
+        <div className="explain-card">
+          <strong style={{ color: '#b497f8' }}>底层原理：千卡同步为何“超节点越大越快”？</strong>
+          <p>在 <code>TP8×DP128</code> 训练里，若超节点只有 8 卡，所有梯度都要直接挤向较慢的跨机 RDMA 网络；一旦扩到 64 卡超节点，先在超节点高速铜缆域内完成预归约（<code>8→1</code>），跨机流量瞬间缩减 <strong>8 倍</strong>，整步同步直接从 <code>0.318 s</code> 降到 <code>0.069 s</code>。</p>
+        </div>
+        <div className="explain-card">
+          <strong style={{ color: '#eab354' }}>破局机制与工程代价</strong>
+          <p>千卡集群的故障是常态而非意外。Checkpoint 存太勤会一直卡在写盘（<code>C/I</code> 高），存太稀掉一次卡要重做几小时（<code>I/(2·MTBF)</code> 高）。<strong>Young-Daly 最优周期 <code>I* = √(2·C·MTBF)</code></strong> 刚好落在两项相等的 U 型最低谷（本例 <code>44.7 min</code>）。</p>
+        </div>
       </div>
 
       {/* Lab A: 1024-GPU Supernode Scaling */}
       <div className="panel-box">
-        <div className="mono panel-kicker">实验 A · 1024 卡训练 Qwen3-32B（TP8×DP128）：固定计算 0.621 s + 跨超节点 T_grad</div>
+        <div className="mono panel-kicker">规模收益 · 1024 卡训练 Qwen3-32B（TP8×DP128）：固定计算 0.621 s + 跨超节点 T_grad</div>
         <div className="ch4-bar-list">
           {TRAIN_1024_SCALING.map((r) => (
             <div key={r.snode} className="ch4-bar-row">
@@ -76,20 +91,25 @@ export default function ClusterCheckpointStep({ onJumpChapter }) {
 
       {/* Lab B: Young-Daly Optimal Checkpoint U-curve */}
       <div className="panel-box">
-        <div className="mono panel-kicker">实验 B · Young-Daly 最优 Checkpoint 间隔 U 型曲线（重启固定 5 min）</div>
-        <div className="stage-grid-3">
-          <div className="vlm-slider-row">
-            <span className="mono">{`单次存档耗时 C：${ckptMin} min`}</span>
-            <input type="range" min="1" max="10" step="1" value={ckptMin} onChange={(e) => setCkptMin(Number(e.target.value))} />
-          </div>
-          <div className="vlm-slider-row">
-            <span className="mono">{`平均故障间隔 MTBF：${mtbfMin} min`}</span>
-            <input type="range" min="200" max="2000" step="100" value={mtbfMin} onChange={(e) => setMtbfMin(Number(e.target.value))} />
-          </div>
-          <div className="vlm-slider-row">
-            <span className="mono">{`当前设定间隔 I：${intervalMin} min`}</span>
-            <input type="range" min="5" max="160" step="5" value={intervalMin} onChange={(e) => setIntervalMin(Number(e.target.value))} />
-          </div>
+        <div className="mono panel-kicker">故障权衡 · Young-Daly 最优 Checkpoint 间隔 U 型曲线（重启固定 5 min）</div>
+        <div className="sub-toolbar" style={{ marginBottom: 8 }}>
+          <span className="mono" style={{ fontSize: '0.72rem', color: 'var(--ink-subtle)' }}>故障档位预设：</span>
+          {[
+            { id: 'base', label: '基准 (C=1m · MTBF=1000m)', c: 1, m: 1000 },
+            { id: 'noisy', label: '高频故障 (C=2m · MTBF=400m)', c: 2, m: 400 },
+            { id: 'slow', label: '慢存档 (C=5m · MTBF=1000m)', c: 5, m: 1000 },
+          ].map((p) => {
+            const on = ckptMin === p.c && mtbfMin === p.m;
+            return (
+              <button key={p.id} type="button" className={`seg-btn ${on ? 'active' : ''}`} onClick={() => { setCkptMin(p.c); setMtbfMin(p.m); }}>
+                {p.label}
+              </button>
+            );
+          })}
+        </div>
+        <div className="vlm-slider-row">
+          <span className="mono">{`当前设定间隔 I：${intervalMin} min（最优 I* = ${yd.iStarMin.toFixed(1)} min）`}</span>
+          <input type="range" min="5" max="160" step="5" value={intervalMin} onChange={(e) => setIntervalMin(Number(e.target.value))} />
         </div>
 
         <div className="svg-wrap wide-scroll" style={{ marginTop: 10 }}>

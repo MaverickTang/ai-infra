@@ -40,11 +40,27 @@ export default function ModelRoutingPurchaseStep() {
         <p>
           选模型与买算力不能只盯“每百万 token 单价”：输入 10K 占了账单大头，把思考砍到 1/10 只省 <strong>28.1%</strong>（触发重试还倒亏）；贵 2 倍的 Sonnet 5 因成功率高（<code>98% vs 80%</code>），只要前缀缓存命中率过了 <strong>79.5%</strong> 就反而更便宜，月任务量冲过 <strong>241 万项</strong>再考虑买预留 4×B200。
         </p>
+        <div className="step-lead-meta">
+          <span><code>Prefix Cache</code>（前缀缓存：多轮复用已算过的系统提示与历史 token）</span>
+          <span><code>Serverless API</code>（按实际调用量计费的托管接口）</span>
+          <span><code>Effective Cost</code>（每成功交付任务均价 = 总账单 ÷ 成功数）</span>
+        </div>
+      </div>
+
+      <div className="explain-grid">
+        <div className="explain-card">
+          <strong style={{ color: '#b497f8' }}>底层原理：为何贵 2 倍的模型反而更省钱？</strong>
+          <p>单价看的是“调用一次多少钱”，业务账单看的是“<strong>办成一件事多少钱</strong>”。如果便宜模型失败率高（20%），失败那次烧掉的 token 全是沉没成本，还得重新跑一遍；更别提多轮 Agent 每次都重喂长上下文，开启前缀缓存后输入成本骤降，高成功率模型很快就反超。</p>
+        </div>
+        <div className="explain-card">
+          <strong style={{ color: '#52d1a0' }}>破局机制与工程代价</strong>
+          <p>先用<strong>前缀缓存</strong>砍掉重复读长文的 80%+ 费用，再把<strong>思考长度</strong>与<strong>重试率</strong>一起放进等效成本评估；至于买预留 GPU 还是调按量 API，本质上是固定月租 vs 变动单价的盈亏平衡——当月产能利用率低于 <code>78.6%</code> 时，按量弹性反而更划算。</p>
+        </div>
       </div>
 
       {/* Lab A: Thinking & Prefix Cache */}
       <div className="panel-box">
-        <div className="mono panel-kicker">实验 A · 思考预算压缩（例 11-5） & 10 轮前缀缓存账本（例 11-6）</div>
+        <div className="mono panel-kicker">成本拆解 · 思考预算压缩（例 11-5） & 10 轮前缀缓存账本（例 11-6）</div>
         <div className="sub-toolbar">
           <button type="button" className={`seg-btn ${thinkTok === 1000 && retryRate === 0 ? 'active' : ''}`} onClick={() => { setThinkTok(1000); setRetryRate(0); }}>
             思考 1,000 tok (0.032)
@@ -78,7 +94,7 @@ export default function ModelRoutingPurchaseStep() {
 
       {/* Lab B: Model Routing SVG & Purchase Crossover */}
       <div className="panel-box">
-        <div className="mono panel-kicker">实验 B · 例 11-7 模型路由双交点（79.5% 成本 / 91.8% 期限） & 预留 vs 按量交点</div>
+        <div className="mono panel-kicker">物理权衡 · 例 11-7 模型路由双交点（79.5% 成本 / 91.8% 期限） & 预留 vs 按量交点</div>
         <div className="vlm-slider-row">
           <span className="mono">{`Sonnet 5 前缀命中率 h = ${hitPct}% → 更省：${rt.cheaper} · 6s 按时率：${rt.onTimeBPct.toFixed(1)}% ${rt.meets90 ? '✓' : '✗'}`}</span>
           <input type="range" min="0" max="100" step="1" value={hitPct} onChange={(e) => setHitPct(Number(e.target.value))} />
@@ -143,10 +159,11 @@ export default function ModelRoutingPurchaseStep() {
             tex={String.raw`C_B(h) = \frac{0.0088h + 0.0430(1-h)}{0.98}`}
             summary="别只比每百万 token 单价！把思考长度、缓存命中率与任务通过率全放进分子分母，贵 2 倍的模型反而先赢。"
           >
-            <FormulaDetailFold title="分子和分母分别怎么得出？" tag="计费拆账" tone="#52d1a0" defaultOpen={false}>
-              <ul>
-                <li>分子是单次调用期望花销：缓存命中（概率 <code>h</code>）只要 <code>$0.0088</code>，未命中（<code>1−h</code>）要 <code>$0.0430</code>。</li>
-                <li>分母除以成功率 <code>0.98</code>（Haiku 只有 <code>0.80</code>），把失败任务的沉没成本均匀摊给每一次成功交付。</li>
+            <FormulaDetailFold title="符号逐项拆解：分子与分母分别怎么得出？" tag="计费拆账" tone="#52d1a0" defaultOpen={false}>
+              <ul className="formula-sym-list">
+                <li><strong><code>0.0088h</code> 与 <code>0.0430(1 − h)</code></strong>：命中前缀缓存（概率 <code>h</code>）时输入按低价计费，单次约 <code>$0.0088</code>；未命中（概率 <code>1 − h</code>）需全价计算，约 <code>$0.0430</code>。<strong>相加</strong>得出单次调用期望花销。</li>
+                <li><strong>分母 <code>0.98</code>（成功率）</strong>：因为每 100 次调用只有 98 次真正完成任务（对比 Haiku 只有 <code>0.80</code>），把失败调用的沉没成本均匀摊进每一次成功交付，得到真实“每成功任务成本”。</li>
+                <li><strong>双门槛</strong>：成本打平需要 <code>h ≥ 79.5%</code>，但要满足 6s 按时率 ≥ 90%，缓存命中率还要进一步压到 <code>91.8%</code> 以上。</li>
               </ul>
             </FormulaDetailFold>
           </FormulaStepCard>
@@ -162,8 +179,12 @@ export default function ModelRoutingPurchaseStep() {
             tex={String.raw`F + Nv < Nc \implies N > \frac{F}{c - v}`}
             summary="当预留新增边际成本 v=0 时，交点利用率恰好等于预留单价 ÷ 按量单价（6.79 / 8.64 = 78.6%）！"
           >
-            <FormulaDetailFold title="为什么利用率比值等于单价之比？" tag="采购直觉" tone="#b497f8" defaultOpen={false}>
-              <p><code>F</code> 是每月固定租金（不管跑多少都要付），<code>v</code> 是每多跑一单的增量成本，<code>c</code> 是按量单价。当 <code>v=0</code> 且月产能上限为 <code>N<sub>max</sub></code> 时，交点利用率 <code>N*/N<sub>max</sub> = (F/N<sub>max</sub>) / c</code>，正是“满载预留单价 ÷ 按量单价”。</p>
+            <FormulaDetailFold title="符号逐项拆解：为何利用率比值恰好等于单价之比？" tag="采购直觉" tone="#b497f8" defaultOpen={false}>
+              <ul className="formula-sym-list">
+                <li><strong><code>F + Nv &lt; Nc</code></strong>：左端是自建/预留总价（固定月租 <code>F</code> + 每单边际成本 <code>v × N</code>）；右端是全按量调用总价（单价 <code>c × N</code>）。</li>
+                <li><strong>移项得 <code>N &gt; F / (c − v)</code></strong>：每单比按量便宜的差额 <code>c − v</code> 累积到足够覆盖固定月租 <code>F</code>，买预留才开始赚钱。</li>
+                <li><strong>特殊情形 <code>v = 0</code></strong>：把月产能上限 <code>N_max</code> 除到左边，交点利用率 <code>N* / N_max = (F / N_max) / c</code>——正好等于“满载预留单价 ÷ 按量单价 = <code>78.6%</code>”。</li>
+              </ul>
             </FormulaDetailFold>
           </FormulaStepCard>
         </div>

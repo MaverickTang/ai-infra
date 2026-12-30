@@ -13,6 +13,7 @@ export const SITE_META = {
   dlUrl: 'https://mavericreate.top/dl-foundations/',
   llmUrl: 'https://mavericreate.top/llm-explainer/',
   vlmUrl: 'https://mavericreate.top/vlm-explainer/',
+  agentUrl: 'https://mavericreate.top/ai-agent/',
   bookUrl: 'https://github.com/bojieli/ai-infra-book',
   githubUrl: 'https://github.com/MaverickTang/ai-infra',
   footerLeft: 'Remus (Haotian) Tang · AI Infra 零基础交互指南',
@@ -22,7 +23,7 @@ export const HERO_CONTENT = {
   eyebrow: 'INTERACTIVE GUIDE · 12-CHAPTER AI INFRA ROADMAP',
   title: 'AI Infra 零基础交互指南：大模型为什么慢，怎么又快又省？',
   subtitle:
-    '别被“算子融合、超节点、RDMA、PagedAttention”这些大词吓住。大模型在电脑里没有任何魔法——它无非只做两件事：做算术（计算）和搬数据（读写）。这个系列把《深入理解 AI Infra》的 12 章拆成三幕交互图解：先算清软件要吃多少资源，再看懂芯片和集群怎么扛住它，最后看系统软件怎么把延迟打下来、把成本省出来。',
+    '别被大词吓住：大模型在硬件里只做两件事——做算术与搬数据。一次聚焦 1 章，沿三幕 12 章算清显存、带宽、集群与部署成本。',
   fiveQuestions: [
     { key: 'what', label: '搬什么', hint: '模型参数、聊天历史记录，还是算出来的中间结果？' },
     { key: 'howMuch', label: '搬多少', hint: '数字总个数 × 每个数字占几字节（Bytes）' },

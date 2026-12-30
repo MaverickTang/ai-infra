@@ -96,7 +96,7 @@ export default function PagedPrefixStep() {
 
       {/* Lab A: 4-Request Paged & Prefix Slots + Interactive Block Table */}
       <div className="panel-box">
-        <div className="mono panel-kicker">实验 A · 活页块表 → 物理帧引用计数与 CoW 分叉（A=9, B=13 · 共享前 8 token）</div>
+        <div className="mono panel-kicker">机制拆解 · 活页块表 → 物理帧引用计数与 CoW 分叉（A=9, B=13 · 共享前 8 token）</div>
         <div className="sub-toolbar">
           <button type="button" className={`seg-btn ${pagedMode === 'paged' ? 'active' : ''}`} onClick={() => setPagedMode('paged')}>
             普通分页 (p=4)
@@ -314,15 +314,27 @@ export default function PagedPrefixStep() {
 
       {/* Lab B: 16x 8K Requests Prefix Sharing Capacity */}
       <div className="panel-box">
-        <div className="mono panel-kicker">实验 B · 8K+256 长请求（共享前 6144 token = 864 MiB，私有 324 MiB）</div>
+        <div className="mono panel-kicker">机制拆解 · 8K+256 长请求（共享前 6144 token = 864 MiB，私有 324 MiB）</div>
         <div className="stage-grid-2">
-          <div className="vlm-slider-row">
-            <span className="mono">{`同时并发长请求数 b：${batch} 条`}</span>
-            <input type="range" min="1" max="40" step="1" value={batch} onChange={(e) => setBatch(Number(e.target.value))} />
+          <div className="ctrl-row" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 4 }}>
+            <span className="mono ctrl-label">{`同时并发长请求数 b：${batch} 条`}</span>
+            <div className="ctrl-pills">
+              {[8, 10, 16, 35].map((v) => (
+                <button key={v} type="button" className={`seg-btn ${batch === v ? 'active' : ''}`} onClick={() => setBatch(v)}>
+                  {`${v} 条`}
+                </button>
+              ))}
+            </div>
           </div>
-          <div className="vlm-slider-row">
-            <span className="mono">{`实例 KV 显存预算：${kvBudgetGiB} GiB`}</span>
-            <input type="range" min="6" max="24" step="2" value={kvBudgetGiB} onChange={(e) => setKvBudgetGiB(Number(e.target.value))} />
+          <div className="ctrl-row" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 4 }}>
+            <span className="mono ctrl-label">{`实例 KV 显存预算：${kvBudgetGiB} GiB`}</span>
+            <div className="ctrl-pills">
+              {[8, 12, 16, 24].map((v) => (
+                <button key={v} type="button" className={`seg-btn ${kvBudgetGiB === v ? 'active' : ''}`} onClick={() => setKvBudgetGiB(v)}>
+                  {`${v} GiB`}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
 

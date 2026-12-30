@@ -45,13 +45,26 @@ export default function AfCpuGpuStep() {
           MoE 大模型专家权重太大（<code>Qwen3-235B</code> 占 470 GB）只能放进 CPU 主存；如果每个专家只分到 1 个 token，与其走 PCIe 搬 <code>288 MiB</code> 权重给 GPU，不如只送 <code>16 KiB</code> 激活让 CPU 就地算完（快 <strong>8.5×</strong>）。等 token 复用超过拐点（<code>AVX-512: m=72</code>、<code>AMX: m=689</code>），GPU 搬一次权重摊薄给所有行才反超。
         </p>
         <div className="step-lead-meta">
-          <span>术语速记：<code>AVX-512</code> 是 CPU 宽向量指令集（一次算 512 位）；<code>AMX</code>（Advanced Matrix Extensions）是 CPU 内置矩阵乘加速单元；<code>NUMA</code>（非统一内存访问）指跨 CPU 插槽读内存更慢。</span>
+          <span><code>AF 分离</code>（Attention-FFN Disaggregation，注意力与前馈/专家层解耦）</span>
+          <span><code>AVX-512</code>（512 位宽向量指令集）/ <code>AMX</code>（Advanced Matrix Extensions，CPU 矩阵乘加速单元）</span>
+          <span><code>NUMA</code>（Non-Uniform Memory Access，跨插槽访问主存更慢）</span>
+        </div>
+      </div>
+
+      <div className="explain-grid">
+        <div className="explain-card">
+          <strong style={{ color: '#52d1a0' }}>底层原理：搬重物 vs 搬轻信</strong>
+          <p>每个专家的权重足足有 <code>36 MiB</code>（8 个合计 <code>288 MiB</code>），而 1 个 token 的激活向量只有 <code>16 KiB</code>，两者差了上万倍。当 <code>m=1</code> 时，为了算 1 次乘加把 288 MiB 搬过 PCIe（Peripheral Component Interconnect Express）高速总线完全不划算；直接把轻飘飘的激活交给 CPU，就在主存原地算完反而快 8.5 倍。</p>
+        </div>
+        <div className="explain-card">
+          <strong style={{ color: '#eab354' }}>破局机制与工程代价</strong>
+          <p>只有当批内复用 <code>m</code> 足够大（超过跨设备拐点 <code>m*</code>），GPU 花一次搬运费 <code>W<sub>e</sub>/B<sub>L</sub></code> 就能同时服务几百个 token，强算力优势才盖过搬运成本。代价是 MoE 随机路由极其“散”（64 个 token 平均摸到 125.9 / 128 个专家），主存读取量比理想集中多 16×，必须把 CPU 计算和 GPU 注意力流水错峰。</p>
         </div>
       </div>
 
       {/* Interactive CPU vs GPU crossover */}
       <div className="panel-box">
-        <div className="mono panel-kicker">实验 A · 单层 8 专家（各 36 MiB BF16）路径对决：CPU 就地算 vs 搬权重给 GPU</div>
+        <div className="mono panel-kicker">物理权衡 · 单层 8 专家（各 36 MiB BF16）路径对决：CPU 就地算 vs 搬权重给 GPU</div>
         <div className="sub-toolbar">
           <button type="button" className={`seg-btn ${cpuKernel === 'avx512' ? 'active' : ''}`} onClick={() => setCpuKernel('avx512')}>
             AVX-512 (1.8 TFLOP/s)
@@ -163,7 +176,7 @@ export default function AfCpuGpuStep() {
 
       {/* Lab B: 512 Dispatches Spread Gap */}
       <div className="panel-box">
-        <div className="mono panel-kicker">{`实验 B · 64 个 token 选 8 专家（共 512 次分派 · 算力恒为 ${spread.flopsG.toFixed(1)} GFLOPs，读取差 ${spread.readRatio}×！）`}</div>
+        <div className="mono panel-kicker">{`路由散度 · 64 个 token 选 8 专家（共 512 次分派 · 算力恒为 ${spread.flopsG.toFixed(1)} GFLOPs，读取差 ${spread.readRatio}×！）`}</div>
         <div className="ch4-bar-list">
           <div className="ch4-bar-row">
             <div className="ch4-bar-meta">
@@ -209,10 +222,12 @@ T_G(m) &= \alpha + \frac{W_e}{B_L} + \max\left(\frac{2mP_e}{C_G},\ \frac{W_e}{B_
               <span>{`当前 m=${m}（8 专家合计）：CPU ${cur.tCpuMs.toFixed(2)} ms vs GPU ${cur.tGpuMs.toFixed(2)} ms`}</span>
             }
           >
-            <FormulaDetailFold title="两个“容易混”的拐点有何区别？">
-              <ul>
-                <li><strong>内部等时点</strong>（<code>m = C_C / B_D</code>）：只看 CPU 自己何时从等内存变成等算力（AVX-512 为 <code>8.2</code>，AMX 为 <code>96.8</code>）。</li>
-                <li><strong>跨设备交点</strong>（<code>m* = 72</code> 或 <code>689</code>）：比较完整 CPU 路径与“先搬权重给 GPU”两条路径。过了内部等时点 CPU 虽然算力受限，但仍比搬权重快，直到累计计算差超过那笔搬运费！</li>
+            <FormulaDetailFold title="两个“容易混”的拐点与全部符号拆解">
+              <ul className="formula-sym-list">
+                <li><strong><code>2α</code> 与 <code>α</code></strong>：固定通信延迟。CPU 就地算要“激活过去 + 结果回来”往返 2 次，故为 <code>2α</code>；搬权重到 GPU 是单向送权重，故为 <code>α</code>。</li>
+                <li><strong><code>2mhb / B<sub>L</sub></code> vs <code>W<sub>e</sub> / B<sub>L</sub></code></strong>：<code>m</code> 是每专家收到的 token 数，<code>h</code> 是隐藏维度，<code>b</code> 是每元素字节数，乘以 <code>2</code> 是进出双向激活字节量；后者是整份专家权重 <code>W<sub>e</sub></code> 除以 PCIe 链路带宽 <code>B<sub>L</sub></code> 的固定门票。</li>
+                <li><strong><code>max(2mP<sub>e</sub>/C, W<sub>e</sub>/B)</code></strong>：计算时间（参数量 <code>P<sub>e</sub></code> × <code>2</code> 乘加 × <code>m</code> 行 ÷ 算力 <code>C</code>）和读权重时间（÷ 内存带宽 <code>B<sub>D</sub></code> 或显存带宽 <code>B<sub>H</sub></code>）取慢者。</li>
+                <li><strong>两个拐点别混</strong>：内部等时点 <code>m = C<sub>C</sub>/B<sub>D</sub></code> 只看 CPU 何时从等内存变等算力；跨设备交点（<code>m*=72/689</code>）才是 CPU 与 GPU 谁更快的真正分界线。</li>
               </ul>
             </FormulaDetailFold>
           </FormulaStepCard>
@@ -232,11 +247,11 @@ T_G(m) &= \alpha + \frac{W_e}{B_L} + \max\left(\frac{2mP_e}{C_G},\ \frac{W_e}{B_
 \end{aligned}`}
             summary="64 个 token 各随机选 8 个专家时，平均踩到 125.9 / 128 个专家（几乎全读一遍！），继续扩 batch 才开始出现复用。"
           >
-            <FormulaDetailFold title="算例直觉：为什么 64 token 几乎把专家全摸了一遍？" tag="概率拆解" tone="#eab354" defaultOpen={false}>
-              <ul>
-                <li>单个 token 没选中某个专家的概率是 <code>1 − K/E = 1 − 8/128 = 0.9375</code>。</li>
-                <li><code>M=64</code> 个 token 都没选中它的概率降到 <code>0.9375^64 ≈ 0.016</code>，所以被至少摸到一次的概率高达 <code>98.4%</code>。</li>
-                <li>乘以 <code>E=128</code> 得 <code>125.9</code> 个活跃专家——总算力不变，但主存权重读取量比极端集中（8 专家）暴涨 <strong>16×</strong>。</li>
+            <FormulaDetailFold title="符号与运算直觉：为何 64 token 几乎把专家全摸了一遍？" tag="概率拆解" tone="#eab354" defaultOpen={false}>
+              <ul className="formula-sym-list">
+                <li><strong><code>K / E</code></strong>：单个 token 随机挑中某个特定专家的概率（<code>8 / 128 = 6.25%</code>），所以 <strong><code>1 − K/E = 0.9375</code></strong> 是“没选中它”的概率。</li>
+                <li><strong><code>(1 − K/E)<sup>M</sup></code></strong>：<code>M=64</code> 个 token 互相独立、<strong>连续全都没选中</strong>该专家的概率（<code>0.9375<sup>64</sup> ≈ 0.016</code>），用 <code>1 −</code> 它就得到“至少被摸到一次”的概率 <code>98.4%</code>。</li>
+                <li><strong><code>E × [...]</code></strong>：把单专家命中概率乘以总专家数 <code>128</code>，得出期望活跃专家数 <code>125.9</code>——总算力一模一样，但主存权重读取量比集中态（8 专家）暴涨 <strong>16×</strong>。</li>
               </ul>
             </FormulaDetailFold>
           </FormulaStepCard>

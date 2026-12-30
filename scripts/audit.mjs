@@ -228,8 +228,59 @@ for (const file of files) {
       const ln = content.slice(0, tm.index).split('\n').length;
       fail(`${rel}:${ln}: wide single-line display KaTeX (${cleanLen} chars without aligned/cases/array): ${expr.trim().slice(0, 60)}`);
     }
+    // 3i. Gate 8b: forbid excessively wide individual aligned lines (>120 non-space chars)
+    if (/\\begin\{aligned\}/.test(expr)) {
+      for (const seg of expr.split('\\\\')) {
+        const lineLen = seg.replace(/\\begin\{[^}]+\}|\\end\{[^}]+\}|\s+/g, '').length;
+        if (lineLen > 120) {
+          const ln = content.slice(0, tm.index).split('\n').length;
+          fail(`${rel}:${ln}: aligned KaTeX line too wide (${lineLen} chars > 120): ${seg.trim().slice(0, 60)}`);
+        }
+      }
+    }
+  }
+
+  // 3j. Gate 8a: validate literal tex="..." / tex='...' props via KaTeX throwOnError
+  const litTexRe = /\btex=["']([^"']+)["']/g;
+  let ltm;
+  while ((ltm = litTexRe.exec(content)) !== null) {
+    const expr = ltm[1];
+    try {
+      katex.renderToString(expr, { displayMode: false, throwOnError: true, strict: 'ignore' });
+      checkedLatex += 1;
+    } catch (err) {
+      const ln = content.slice(0, ltm.index).split('\n').length;
+      fail(`${rel}:${ln}: literal tex KaTeX parse error in "${expr}" -> ${err.message}`);
+    }
   }
 }
+
+// 3g. Gate 6: StepControls must NOT contain legacy slideshow autoplay toolbar
+const stepCtrlSrc = fs.readFileSync(path.join(srcDir, 'components/StepControls.jsx'), 'utf8');
+for (const forbidden of ['自动播放', '0.5×', 'setInterval', 'slowMode']) {
+  if (stepCtrlSrc.includes(forbidden)) {
+    fail(`src/components/StepControls.jsx: found forbidden slideshow code "${forbidden}"`);
+  }
+}
+
+// 3h. Gate 7: Verify AI Agent nav link, cross-tab storage sync, MiniInfraMap, and map modal
+const siteContentSrc = fs.readFileSync(path.join(srcDir, 'data/siteContent.js'), 'utf8');
+if (!siteContentSrc.includes('https://mavericreate.top/ai-agent/')) {
+  fail('src/data/siteContent.js: missing AI Agent URL https://mavericreate.top/ai-agent/');
+}
+const appSrc = fs.readFileSync(path.join(srcDir, 'App.jsx'), 'utf8');
+if (!appSrc.includes('agentUrl')) fail('src/App.jsx: missing SITE_META.agentUrl link');
+if (!appSrc.includes("'storage'") || !appSrc.includes('COMPLETED_STORAGE_KEY')) {
+  fail('src/App.jsx: missing cross-tab localStorage storage event sync');
+}
+if (!appSrc.includes('MiniHardwareDualMap')) fail('src/App.jsx: missing sidebar MiniHardwareDualMap');
+if (!appSrc.includes('HardwareLensContext')) fail('src/App.jsx: missing HardwareLensContext provider');
+if (!appSrc.includes('map-modal-backdrop')) fail('src/App.jsx: missing centered map-modal-backdrop modal');
+const anchorSrc = fs.readFileSync(path.join(srcDir, 'components/SystemModelAnchor.jsx'), 'utf8');
+if (!anchorSrc.includes('LlmFlowMiniDiagram')) fail('src/components/SystemModelAnchor.jsx: missing LlmFlowMiniDiagram visual algorithm track');
+const sysModelSrc = fs.readFileSync(path.join(srcDir, 'data/systemModelData.js'), 'utf8');
+const llmNodesCount = (sysModelSrc.match(/llmNodes:/g) || []).length;
+if (llmNodesCount < 73) fail(`src/data/systemModelData.js: expected >=73 llmNodes definitions (12 base + 61 steps), found ${llmNodesCount}`);
 
 // 4. Numerical verification against Chapter 1 exact book numbers
 const capBf16 = calcCapacity({ modelId: 'llama70b', precisionId: 'bf16', gpuId: 'h100', gpuCount: 1, ctx: 8192, batch: 1 });

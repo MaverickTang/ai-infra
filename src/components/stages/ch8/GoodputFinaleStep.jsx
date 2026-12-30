@@ -51,11 +51,26 @@ export default function GoodputFinaleStep({ onJumpChapter }) {
         <p>
           最后用<strong>有效吞吐（Goodput）</strong>给整套优化拍板：到达率从 4 涨到 16 req/s 时，完成吞吐几乎不动（<code>2.33 → 2.38</code>），但队列超时让有效吞吐<strong>暴跌 41%</strong>（单合格能耗 +66%）；在 <strong>12 GiB × 7 s</strong> 二维可行域里，唯有 <strong>方案 D（共享前缀 + DFlash 推测）</strong>稳稳落地（<strong>9.02 GiB, 4.56 s</strong>）——不过条件一变（如内存缩水到 6 GiB 或输出缩到 16 tok），最优解也随之改写。
         </p>
+        <div className="step-lead-meta">
+          <span><code>Goodput</code>（有效吞吐：<strong>按时</strong>满足 TTFT / TPOT SLO 的每秒完成请求数）</span>
+          <span><code>SLO</code>（Service Level Objective，服务等级延迟目标）</span>
+        </div>
+      </div>
+
+      <div className="explain-grid">
+        <div className="explain-card">
+          <strong style={{ color: '#d4735e' }}>底层原理：为何“完成吞吐”不跌、业务却崩了？</strong>
+          <p>过载时 GPU 确实还在满负荷吐字（完成吞吐稳在 <code>2.38 req/s</code>），但所有新请求都在队尾多排了几十秒，早已超过用户的延迟容忍上限——算出来的词全是<strong>超时废品</strong>，白烧电费（每合格请求能耗暴涨 66%）。</p>
+        </div>
+        <div className="explain-card">
+          <strong style={{ color: '#63d48c' }}>破局机制与工程代价</strong>
+          <p>单机推理引擎必须用<strong>准入控制 + 背压</strong>把到达率挡在安全线内，再在二维（显存 × 时限）可行域里挑组合方案：没有“永远第一”的银弹——内存紧缺时压缩 KV 优先，短输出时别折腾推测解码，长前缀高复用必开 PagedAttention 前缀共享。</p>
+        </div>
       </div>
 
       {/* Lab A: Goodput Collapse */}
       <div className="panel-box">
-        <div className="mono panel-kicker">实验 A · 过载时的“完成吞吐 vs 有效吞吐 (Goodput)”剪刀差</div>
+        <div className="mono panel-kicker">指标纠偏 · 过载时的“完成吞吐 vs 有效吞吐 (Goodput)”剪刀差</div>
         <div className="ch4-bar-list">
           {GOODPUT_RATES.map((r) => (
             <div key={r.rate} className="ch4-bar-row">
@@ -78,7 +93,7 @@ export default function GoodputFinaleStep({ onJumpChapter }) {
 
       {/* Lab B: 2D Feasible Region SVG */}
       <div className="panel-box">
-        <div className="mono panel-kicker">实验 B · 16 条 8K 长请求二维可行域决选（阴影区 = 显存与时限同时达标）</div>
+        <div className="mono panel-kicker">约束决选 · 16 条 8K 长请求二维可行域（阴影区 = 显存与时限同时达标）</div>
         <div className="sub-toolbar">
           <button type="button" className={`seg-btn ${scenario === 'base' ? 'active' : ''}`} onClick={() => setScenario('base')}>
             基准 (12 GiB · 输出 256)

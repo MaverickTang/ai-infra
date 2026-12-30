@@ -22,15 +22,26 @@ export default function TrainingRlStep() {
           推理只做前向算答案（<code>2mkn</code>）、只存 BF16 权重（<code>2 B/参</code>）；可训练算完误差后得沿着网络<strong>反向传播</strong>两趟——算误差方向 <code>dX</code> 与算参数改动 <code>dW</code>（算力变 <strong>6ND</strong>），还得用 FP32 备齐梯度和 Adam 动量（显存变 <strong>18 B/参</strong>）。强化学习（RL）更是把慢速逐字生成和重型训练绑在同一条流水线上。
         </p>
         <div className="step-lead-meta">
-          <span><code>反向传播 / 梯度</code>= 从误差倒推每个参数该往哪调、调多少</span>
-          <span><code>Adam m, v</code>= 一阶动量（惯性方向）与二阶动量（自适应步长）</span>
-          <span><code>GRPO 零梯度</code>= 同题 8 条回答全对或全错时拉不开差距，算完直接作废</span>
+          <span><code>反向传播 / 梯度</code>（Backpropagation / Gradient，从误差倒推每个参数调整方向）</span>
+          <span><code>Adam m, v</code>（Adaptive Moment Estimation，一阶惯性动量与二阶自适应步长）</span>
+          <span><code>GRPO 零梯度</code>（同题多条回答全对或全错时无相对优势，算完作废）</span>
+        </div>
+      </div>
+
+      <div className="explain-grid">
+        <div className="explain-card">
+          <strong style={{ color: '#d4735e' }}>底层原理：为何训练比推理多出 3× 算力与 9× 显存？</strong>
+          <p>推理只需把输入算一遍前向（<code>2ND</code>）且权重只读；训练则必须把前向中间激活 <code>X</code> 暂存在显存里，等算完误差后再倒推两趟矩阵乘——求输入误差 <code>dX = dY·Wᵀ</code>（<code>2ND</code>）和求参数改动 <code>dW = Xᵀ·dY</code>（<code>2ND</code>）。为防微小更新被 BF16 舍入抹零，还得额外留存 FP32 主权重、梯度与 Adam 双动量（<code>18 B/参</code>）。</p>
+        </div>
+        <div className="explain-card">
+          <strong style={{ color: '#eab354' }}>破局机制与工程代价</strong>
+          <p>面对激活爆炸可用<strong>激活重计算</strong>（Gradient Checkpointing）：只存每层边界，反向时再重算 1 趟前向，用 <code>+33%</code> 算力（<code>6ND → 8ND</code>）换显存骤降。而在 RL（GRPO）里，最先拖垮效率的是慢速逐字 Rollout 与同分废稿——保留率掉到 50%，前置生成算力就得翻倍。</p>
         </div>
       </div>
 
       {/* Main Lab A: Inference vs Training Memory Breakdown */}
       <div className="panel-box">
-        <div className="mono panel-kicker">实验 A · 全参数训练 vs 推理静态显存解剖（不含前向激活 X！）</div>
+        <div className="mono panel-kicker">结构拆解 · 全参数训练 vs 推理静态显存解剖（不含前向激活 X！）</div>
 
         <div className="sub-toolbar">
           <button type="button" className={`seg-btn ${Math.abs(paramsB - 8.190726144) < 0.01 ? 'active' : ''}`} onClick={() => setParamsB(8.190726144)}>
@@ -154,7 +165,7 @@ export default function TrainingRlStep() {
 
       {/* Lab B: RL / GRPO Acceptance Rate Amplifier */}
       <div className="panel-box">
-        <div className="mono panel-kicker">实验 B · 强化学习（GRPO）保留率 a 的废稿放大器（目标凑够 128 条有效样本）</div>
+        <div className="mono panel-kicker">废稿放大 · 强化学习（GRPO）保留率 a 对前置生成量的影响（目标凑够 128 条有效样本）</div>
         <div className="vlm-slider-row">
           <span className="mono">{`有效样本保留率 a = ${(acceptRate * 100).toFixed(0)}%`}</span>
           <input type="range" min="0.2" max="1" step="0.05" value={acceptRate} onChange={(e) => setAcceptRate(Number(e.target.value))} />
@@ -220,10 +231,11 @@ M_{\mathrm{static}} &= N \times (2 + 4 + 4 + 4 + 4)\text{ B} \\
             summary="2（BF16 权重）+ 4（FP32 梯度，若 BF16 则为 2）+ 4（FP32 主权重）+ 4（一阶动量 m）+ 4（二阶动量 v）= 18 字节/参数！"
             liveStrip={<span className="mono">{`${paramsB.toFixed(2)}B × ${tr.bytesPerParam} B = ${tr.staticGB.toFixed(2)} GB`}</span>}
           >
-            <FormulaDetailFold title="为什么必须存 FP32 主权重？" tag="数值直觉" tone="#7ab3f8">
-              <p>
-                训练时每步参数修改量往往只有 <code>10⁻⁵</code> 量级。如果直接加到只有约 3 位有效数字的 BF16 权重上，微小更新会被四舍五入<strong>直接抹成 0（下溢）</strong>，模型就学不动了！
-              </p>
+            <FormulaDetailFold title="符号逐项拆解：为何必须存 FP32 主权重？" tag="数值直觉" tone="#7ab3f8">
+              <ul className="formula-sym-list">
+                <li><strong><code>2 + 4 + 4 + 4 + 4 = 18 B/参</code></strong>：BF16 前向权重 <code>2 B</code>、FP32 梯度 <code>4 B</code>（第 10 章改用 BF16 梯度则为 <code>2 B</code>，总计 <code>16 B/参</code>）、FP32 主权重 <code>4 B</code>、Adam 一阶动量 <code>m</code>（<code>4 B</code>）、二阶动量 <code>v</code>（<code>4 B</code>）。</li>
+                <li><strong>为何不能全用 BF16？</strong>：训练每步参数更新量往往只有 <code>10<sup>-5</sup></code> 量级；若直接加到只有约 3 位有效数字的 BF16 权重上，微小更新会被四舍五入<strong>直接抹成 0（下溢）</strong>，模型就再也学不动了。</li>
+              </ul>
             </FormulaDetailFold>
           </FormulaStepCard>
           <FormulaStepCard

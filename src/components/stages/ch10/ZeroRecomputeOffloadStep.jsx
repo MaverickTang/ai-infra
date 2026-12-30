@@ -49,11 +49,27 @@ export default function ZeroRecomputeOffloadStep() {
         <p>
           普通 DP 每卡都背着 <strong>122.1 GiB</strong> 常驻状态，直接撑爆 22 GiB 的 RTX 4090；<code>ZeRO-3 / FSDP</code> 把权重、梯度、优化器全切给多卡（8 卡压到 <strong>15.3 GiB</strong>），但临时收集缓冲区不随卡数缩小，所以分片翻倍峰值并不会减半。实在装不下要卸载到主机内存时，链路低于 <strong>B* = 147.3 GB/s</strong>（含所有 PCIe 4/5）务必先传 BF16 再在 CPU 上转 FP32。
         </p>
+        <div className="step-lead-meta">
+          <span><code>ZeRO</code>（Zero Redundancy Optimizer，零冗余优化器）</span>
+          <span><code>FSDP</code>（Fully Sharded Data Parallel，PyTorch 全分片数据并行）</span>
+          <span><code>HSDP</code>（Hybrid Sharded Data Parallel，机内分片 + 跨机复制）</span>
+        </div>
+      </div>
+
+      <div className="explain-grid">
+        <div className="explain-card">
+          <strong style={{ color: '#52d1a0' }}>底层原理：为什么要把同一份状态切给 d 张卡？</strong>
+          <p>普通数据并行（DP）每张卡都完整复制一份权重、梯度和优化器状态，8 张卡就把同一份 <code>122.1 GiB</code> 存了 8 遍。ZeRO 的思路很直白：平时每张卡只保管自己的 <code>1/d</code> 分片，真正算到某一层前再临时向同伴借回整层 BF16 权重，算完立刻丢掉，用一点通信带宽换回成倍的显存空间。</p>
+        </div>
+        <div className="explain-card">
+          <strong style={{ color: '#7ab3f8' }}>破局机制与工程代价</strong>
+          <p><code>ZeRO-3</code> 把常驻显存压到 <code>16N/d</code>，但前向激活和单层临时拼装缓冲不随 <code>d</code> 缩小（所以总峰值不会随卡数无限趋近 0）；实在不够可再叠加选择性重计算（丢掉激活、反向时重算）或卸载到主机内存。卸载时一定要算清带宽：低于 <code>147.3 GB/s</code> 时，传 2 字节 BF16 再在 CPU 转成 4 字节 FP32，能省下一半 PCIe 流量。</p>
+        </div>
       </div>
 
       {/* Lab A: ZeRO 0/1/2/3 & 22 GiB curve */}
       <div className="panel-box">
-        <div className="mono panel-kicker">实验 A · ZeRO-0/1/2/3 每卡显存分片（含 10 GiB 激活与缓冲区 · RTX 4090 上限 22 GiB）</div>
+        <div className="mono panel-kicker">结构对照 · ZeRO-0/1/2/3 每卡显存分片（含 10 GiB 激活与缓冲区 · RTX 4090 上限 22 GiB）</div>
         <div className="sub-toolbar">
           {[0, 1, 2, 3].map((s) => (
             <button key={s} type="button" className={`seg-btn ${stage === s ? 'active' : ''}`} onClick={() => setStage(s)}>
@@ -64,9 +80,16 @@ export default function ZeroRecomputeOffloadStep() {
             {fp32Grad ? '梯度 FP32 (18 B/参)' : '梯度 BF16 (16 B/参)'}
           </button>
         </div>
-        <div className="vlm-slider-row">
-          <span className="mono">{`分片卡数 d = ${d} 张 · 常驻 ${mem.persistentGiB.toFixed(1)} GiB + 缓冲 10 GiB = ${mem.totalGiB.toFixed(1)} GiB ${mem.fits ? '✓ 可装下' : '✗ 超 22 GiB'}`}</span>
-          <input type="range" min="4" max="64" step="4" value={d} onChange={(e) => setD(Number(e.target.value))} />
+        <div className="sub-toolbar" style={{ marginTop: 4, marginBottom: 4 }}>
+          <span className="mono" style={{ fontSize: '0.72rem', color: 'var(--ink-subtle)' }}>{`分片卡数 d = ${d} 张：`}</span>
+          {[4, 8, 16, 32, 64].map((v) => (
+            <button key={v} type="button" className={`seg-btn ${d === v ? 'active' : ''}`} onClick={() => setD(v)}>
+              {`${v} 卡`}
+            </button>
+          ))}
+        </div>
+        <div className="mono" style={{ fontSize: '0.74rem', color: mem.fits ? '#63d48c' : '#d4735e', marginBottom: 6 }}>
+          {`常驻 ${mem.persistentGiB.toFixed(1)} GiB + 缓冲 10 GiB = ${mem.totalGiB.toFixed(1)} GiB ${mem.fits ? '✓ 可装下 22 GiB' : '✗ 超 22 GiB'}`}
         </div>
 
         <div className="svg-wrap wide-scroll" style={{ marginTop: 10 }}>
@@ -253,7 +276,7 @@ export default function ZeroRecomputeOffloadStep() {
 
       {/* Lab B: Gradient Cast Offload Crossover */}
       <div className="panel-box">
-        <div className="mono panel-kicker">实验 B · 卸载梯度格式转换对决（G = 96 MiB BF16 → 192 MiB FP32 · 拐点 B* = 147.3 GB/s）</div>
+        <div className="mono panel-kicker">物理权衡 · 卸载梯度格式转换对决（G = 96 MiB BF16 → 192 MiB FP32 · 拐点 B* = 147.3 GB/s）</div>
         <div className="sub-toolbar">
           <button type="button" className={`seg-btn ${linkGBs === 32 ? 'active' : ''}`} onClick={() => setLinkGBs(32)}>
             PCIe 4.0 (32 GB/s)
@@ -305,7 +328,8 @@ M_2 &= 2N + 14N/d, & M_3 &= 16N/d
           >
             <FormulaDetailFold title="为什么常驻能除 d，但总峰值却不会等比例减半？" tag="分片边界" tone="#52d1a0" defaultOpen={false}>
               <ul>
-                <li><strong>12N / 14N / 16N</strong>：分别对应“只切优化器（FP32 主权重 4 + m 4 + v 4 = 12 B）”“再切梯度（+2 B）”“再切 BF16 权重（+2 B）”。</li>
+                <li><strong>ZeRO 全称</strong>：Zero Redundancy Optimizer（零冗余优化器）——核心就是把 DP 里每张卡重复存的那份状态按 <code>1/d</code> 拆开保管。</li>
+                <li><strong>12N / 14N / 16N 逐级拆账</strong>：BF16 权重 <code>2 B</code> + BF16 梯度 <code>2 B</code> + 优化器状态（FP32 主权重 <code>4</code> + 动量 <code>m: 4</code> + 方差 <code>v: 4</code> = <code>12 B</code>）。ZeRO-1 切优化器（<code>12N/d</code>），ZeRO-2 再切梯度（<code>14N/d</code>），ZeRO-3 连权重也切（<code>16N/d</code>）。</li>
                 <li>计算当前层时，GPU 仍需临时拉回这一层的完整权重与前向激活（例如实验里固定的 <code>10 GiB</code> 缓冲），这部分不随分片数 <code>d</code> 变小。</li>
               </ul>
             </FormulaDetailFold>
@@ -325,8 +349,12 @@ B^* &= \frac{1}{3(1/C_c - 1/C_g)}
 \end{aligned}`}
             summary="令 T_c = T_g，约去梯度大小 G，发现只要链路低于 147.3 GB/s（覆盖所有 PCIe 4/5），都应先传 BF16 到 CPU 再转！"
           >
-            <FormulaDetailFold title="为什么转换一次要读+写 3G 字节？">
-              <p>读取原始 BF16 占 <code>1G</code>，写出 FP32 占 <code>2G</code>，合计访存流量正好 <code>3G</code>，因此 GPU 端转换期间还需要 <code>96 + 192 = 288 MiB</code> 峰值显存共存。</p>
+            <FormulaDetailFold title="为什么转换一次要读+写 3G 字节？B* 怎么约掉 G？" tag="访存拆解" tone="#7ab3f8" defaultOpen={false}>
+              <ul className="formula-sym-list">
+                <li><strong><code>G</code> 与 <code>2G</code></strong>：原始 BF16 梯度每元素 2 B，记作 <code>G</code>；转成 FP32 后每元素 4 B，体积翻倍成 <code>2G</code>。</li>
+                <li><strong><code>3G / C</code>（转换访存耗时）</strong>：无论是 CPU 还是 GPU，做精度转换都要读入 <code>1G</code> 再写出 <code>2G</code>，总访存 <code>3G</code>，除以本地内存带宽 <code>C_c</code> 或显存带宽 <code>C_g</code>。</li>
+                <li><strong>令 <code>T_c = T_g</code></strong>：两边同时约去梯度大小 <code>G</code>，得到与模型大小无关的物理分界带宽 <code>B* = 147.3 GB/s</code>。此外 GPU 转换期间新旧格式共存，还会多占 <code>96 + 192 = 288 MiB</code> 峰值显存。</li>
+              </ul>
             </FormulaDetailFold>
           </FormulaStepCard>
         </div>

@@ -1,5 +1,5 @@
 import { useId, useMemo, useState } from 'react';
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, Map, Maximize2 } from 'lucide-react';
 import { CHAPTERS, CHAPTER_MAP, INFRA_ACTS, KNOWLEDGE_EDGES } from '../data/siteContent.js';
 
 // Generous inter-column gutters inside viewBox="0 0 980 374" so arrows & labels never collide with boxes
@@ -375,5 +375,184 @@ export function ChapterPipelineLocator({ activeId, onJumpChapter }) {
       </div>
       <span className="locator-label">{ch ? `${ch.num} · ${ch.short}` : ''}</span>
     </div>
+  );
+}
+
+const MINI_COLS = [
+  {
+    id: 'act1',
+    x: 4,
+    w: 70,
+    tone: '#7ab3f8',
+    bg: 'rgba(122,179,248,0.06)',
+    border: 'rgba(122,179,248,0.28)',
+    label: 'P1 负载',
+    items: [
+      { id: 'ch1', num: '01', name: '初识' },
+      { id: 'ch2', num: '02', name: '架构' },
+      { id: 'ch3', num: '03', name: '负载' },
+    ],
+    y0: 21,
+    h: 23,
+    gap: 6,
+  },
+  {
+    id: 'act2',
+    x: 85,
+    w: 70,
+    tone: '#eab354',
+    bg: 'rgba(234,179,84,0.06)',
+    border: 'rgba(234,179,84,0.28)',
+    label: 'P2 硬件',
+    items: [
+      { id: 'ch4', num: '04', name: '芯片' },
+      { id: 'ch5', num: '05', name: '算子' },
+      { id: 'ch6', num: '06', name: '超节点' },
+      { id: 'ch7', num: '07', name: '网络' },
+    ],
+    y0: 21,
+    h: 17,
+    gap: 4.3,
+  },
+  {
+    id: 'act3',
+    x: 166,
+    w: 70,
+    tone: '#52d1a0',
+    bg: 'rgba(82,209,160,0.06)',
+    border: 'rgba(82,209,160,0.28)',
+    label: 'P3 训推',
+    items: [
+      { id: 'ch8', num: '08', name: '推理' },
+      { id: 'ch9', num: '09', name: '分布' },
+      { id: 'ch10', num: '10', name: '训练' },
+      { id: 'ch11', num: '11', name: '调度' },
+      { id: 'ch12', num: '12', name: '端云' },
+    ],
+    y0: 21,
+    h: 13.6,
+    gap: 3.2,
+  },
+];
+
+/**
+ * Compact Scheme-C mini 12-chapter roadmap engineered for the sticky desktop sidebar.
+ * Highlights current chapter and completed dots; clicking opens full GlobalPipelineMap modal.
+ */
+export function MiniInfraMap({ activeChId, completed, onOpenModal }) {
+  const uid = useId().replace(/:/g, '');
+  const mArr = `mim-arr-${uid}`;
+  const activeCh = CHAPTER_MAP[activeChId] || CHAPTERS[0];
+
+  return (
+    <button
+      type="button"
+      className="mini-map-card"
+      onClick={onOpenModal}
+      aria-label="展开 12 章全景地图"
+      title="点击放大查看完整 12 章因果知识地图"
+    >
+      <div className="mini-map-head">
+        <span className="mini-map-title">
+          <Map size={12} />
+          <span>12 章全景</span>
+        </span>
+        <span className="mini-map-zoom mono">
+          <Maximize2 size={10} />
+          <span>放大</span>
+        </span>
+      </div>
+
+      <svg viewBox="0 0 240 118" className="mini-map-svg" aria-hidden="true">
+        <defs>
+          <marker id={mArr} viewBox="0 0 6 6" refX="5" refY="3" markerWidth="4.5" markerHeight="4.5" orient="auto">
+            <path d="M0,0.5 L5.5,3 L0,5.5 z" fill="rgba(255,255,255,0.42)" />
+          </marker>
+        </defs>
+
+        {/* Cross-act connectors */}
+        <line x1="74" y1="60" x2="84" y2="60" stroke="rgba(255,255,255,0.34)" strokeWidth="1.2" markerEnd={`url(#${mArr})`} />
+        <line x1="155" y1="60" x2="165" y2="60" stroke="rgba(255,255,255,0.34)" strokeWidth="1.2" markerEnd={`url(#${mArr})`} />
+
+        {MINI_COLS.map((col) => (
+          <g key={col.id}>
+            <rect
+              x={col.x}
+              y="4"
+              width={col.w}
+              height="104"
+              rx="4"
+              fill={col.bg}
+              stroke={col.border}
+              strokeWidth="0.8"
+            />
+            <text
+              x={col.x + col.w / 2}
+              y="14.5"
+              textAnchor="middle"
+              fontSize="7.4"
+              fontWeight="700"
+              fontFamily="var(--mono)"
+              fill={col.tone}
+            >
+              {col.label}
+            </text>
+
+            {col.items.map((item, idx) => {
+              const isActive = item.id === activeChId;
+              const isDone = Boolean(completed?.[item.id]);
+              const ry = col.y0 + idx * (col.h + col.gap);
+              const cy = ry + col.h / 2 + 2.6;
+              return (
+                <g key={item.id}>
+                  <rect
+                    x={col.x + 4}
+                    y={ry}
+                    width={col.w - 8}
+                    height={col.h}
+                    rx="2.5"
+                    fill={isActive ? '#2b1816' : '#131317'}
+                    stroke={isActive ? '#d4735e' : isDone ? 'rgba(99,212,140,0.45)' : 'rgba(255,255,255,0.12)'}
+                    strokeWidth={isActive ? 1.6 : 0.8}
+                  />
+                  <text
+                    x={col.x + 8}
+                    y={cy}
+                    fontSize={col.h < 15 ? '6.9' : '7.4'}
+                    fontFamily="var(--mono)"
+                    fontWeight={isActive ? '700' : '600'}
+                    fill={isActive ? '#d4735e' : col.tone}
+                  >
+                    {item.num}
+                  </text>
+                  <text
+                    x={col.x + 21}
+                    y={cy}
+                    fontSize={col.h < 15 ? '7.0' : '7.6'}
+                    fontWeight={isActive ? '700' : '500'}
+                    fill={isActive ? '#f2efe9' : '#c9c6be'}
+                  >
+                    {item.name}
+                  </text>
+                  {isDone && (
+                    <circle
+                      cx={col.x + col.w - 8.5}
+                      cy={ry + col.h / 2}
+                      r="2.1"
+                      fill="#63d48c"
+                    />
+                  )}
+                </g>
+              );
+            })}
+          </g>
+        ))}
+      </svg>
+
+      <div className="mini-map-caption">
+        <span className="mini-map-dot" aria-hidden="true" />
+        <span className="mini-map-caption-text">{`当前：${activeCh.num} · ${activeCh.short}`}</span>
+      </div>
+    </button>
   );
 }

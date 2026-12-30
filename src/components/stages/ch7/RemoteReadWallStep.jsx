@@ -87,7 +87,7 @@ export default function RemoteReadWallStep() {
 
       {/* Lab A: 64B Remote Read 7-stage breakdown + Reuse Crossover */}
       <div className="panel-box">
-        <div className="mono panel-kicker">实验 A · 64 B 远程读取 7 阶段纳秒拆解（RoCE vs UB Async vs UB Load）</div>
+        <div className="mono panel-kicker">机制拆解 · 64 B 远程读取 7 阶段纳秒拆解（RoCE vs UB Async vs UB Load）</div>
 
         <div className="svg-wrap wide-scroll" style={{ marginTop: 8 }}>
           <svg
@@ -283,7 +283,7 @@ export default function RemoteReadWallStep() {
 
       {/* Lab B: Triple Throughput Wall */}
       <div className="panel-box">
-        <div className="mono panel-kicker">实验 B · 远程访问三重吞吐墙（50 GB/s · 391 槽位 · RTT = 2 μs）</div>
+        <div className="mono panel-kicker">机制拆解 · 远程访问三重吞吐墙（50 GB/s · 391 槽位 · RTT = 2 μs）</div>
         <div className="sub-toolbar">
           <button type="button" className={`seg-btn ${proto === 'roce' ? 'active' : ''}`} onClick={() => setProto('roce')}>
             RoCE (δ = 18.6 ns · 53.8 Mops/s)

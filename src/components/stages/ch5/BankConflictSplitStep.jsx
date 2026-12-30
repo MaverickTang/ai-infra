@@ -37,15 +37,15 @@ export default function BankConflictSplitStep() {
           把小块搬进 Shared Memory 后，32 个并行访问通道（Bank）若撞进同一个窗口就会被迫排 <strong>32 轮长队</strong>；用 <strong>XOR Swizzle（<code>c ⊕ r</code>）</strong>零空间浪费即可 1 拍打通。另一方面，把归约切段（Split-K）虽然并行更高，却会因为浮点舍入触发微小的数值漂移。
         </p>
         <div className="step-lead-meta">
-          <span><code>ULP（最低有效位间距）</code>= 两个相邻浮点数之间的最小刻度差</span>
-          <span><code>Logprobs</code>= 模型对每个候选词给出的对数概率</span>
-          <span><code>KL 散度</code>= 衡量两份输出概率分布差得多远的指标</span>
+          <span><code>Bank Conflict</code>（存储体冲突：同拍多线撞进同一 SMEM 通道排队）</span>
+          <span><code>ULP</code>（Unit in the Last Place，相邻浮点数最小刻度间距）</span>
+          <span><code>Logprobs / KL 散度</code>（对数概率 / 衡量两分布差异的指标）</span>
         </div>
       </div>
 
       {/* Lab A: 32-Bank Shared Memory Visual Grid */}
       <div className="panel-box">
-        <div className="mono panel-kicker">实验 A · 32-Bank 共享内存冲突实验室（展示左上 8×8 子块，右上角统计全 32 线程）</div>
+        <div className="mono panel-kicker">机制拆解 · 32-Bank 共享内存冲突图解（展示左上 8×8 子块，统计全 32 线程）</div>
 
         <div className="sub-toolbar">
           <button type="button" className={`seg-btn ${mode === 'naive' ? 'active' : ''}`} onClick={() => setMode('naive')}>
@@ -123,7 +123,7 @@ export default function BankConflictSplitStep() {
 
       {/* Lab B: Split-8 Reduction & 166 ULP */}
       <div className="panel-box">
-        <div className="mono panel-kicker">实验 B · RMSNorm 行内归约切分（[1024, 4096] FP32）与浮点非结合律事故</div>
+        <div className="mono panel-kicker">数值漂移 · RMSNorm 行内归约切分（[1024, 4096] FP32）与浮点非结合律事故</div>
         <div className="sub-toolbar">
           {SPLIT_K_COMPARE.map((s) => (
             <button key={s.id} type="button" className={`seg-btn ${splitId === s.id ? 'active' : ''}`} onClick={() => setSplitId(s.id)}>

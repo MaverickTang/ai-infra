@@ -27,14 +27,25 @@ export default function TopologyUbPoolStep() {
         </p>
         <div className="step-lead-meta">
           <span>
-            术语与符号速查：<strong>RoCE</strong>（RDMA over Converged Ethernet，融合以太网远程直接内存访问）· <strong>QP</strong>（Queue Pair，两两私聊的收发队列对）· <strong>Jetty</strong>（UB 的端点句柄，相当于每个进程 1 个门牌号）· <strong>TP Channel</strong>（Transport Channel，每对主机共享的传输通道）· <strong>3D Torus</strong>（三维环面拓扑，节点只连 6 个邻居首尾成环）· <code>A</code> = 每台主机进程/Rank 数，<code>H</code> = 集群主机总数。
+            <code>RoCE</code>（融合以太网 RDMA）· <code>QP</code>（Queue Pair，两两队列对）· <code>UB</code>（Unified Bus，统一总线）· <code>Jetty</code>（UB 端点句柄）· <code>TP Channel</code>（每对主机共享传输通道）· <code>3D Torus</code>（三维环面拓扑）。<code>A</code> = 每主机进程数，<code>H</code> = 主机总数。
           </span>
+        </div>
+      </div>
+
+      <div className="explain-grid">
+        <div className="explain-card">
+          <strong style={{ color: '#52d1a0' }}>底层原理：为何机柜功率与网卡 SRAM 会卡死集群规模？</strong>
+          <p>铜缆高速直连只有约 2 米有效距离，想在同一个超节点塞下 72 张卡就必须突破 <code>40 kW</code> 风冷天花板。往软件协议里看，传统 RoCE 为每对进程建 1 个 QP（状态随 <code>(A·H)²</code> 爆炸），很快撑爆网卡仅 <code>256 KiB</code> 的 SRAM；同时远端内存池若在途并发窗口太小，带宽会被往返延迟 RTT 饿死。</p>
+        </div>
+        <div className="explain-card">
+          <strong style={{ color: '#7ab3f8' }}>破局机制与工程代价</strong>
+          <p>物理层靠<strong>全液冷高密机柜</strong>（120 kW NVL72）与无阻塞交换网把互联带宽拉高 3×；协议层靠 <strong>UB 解耦连接</strong>（Jetty + 主机级共享通道）省掉 <code>563×</code> 状态空间；访问远端池则按 Little 定律把在途窗口开到 <code>u ≥ 1,469</code> 才能吃满 50 GB/s 线速。</p>
         </div>
       </div>
 
       {/* Lab A: Topology + Rack 40 kW Liquid Cooling */}
       <div className="panel-box">
-        <div className="mono panel-kicker">实验 A · 机柜供电与散热天花板（每台 8 卡 DGX = 10.2 kW） & 拓扑差距</div>
+        <div className="mono panel-kicker">物理边界 · 机柜供电与散热天花板（每台 8 卡 DGX = 10.2 kW） & 拓扑差距</div>
         <div className="sub-toolbar">
           <button type="button" className={`seg-btn ${rackKW === 40 ? 'active' : ''}`} onClick={() => setRackKW(40)}>
             传统风冷 (40 kW → 24 卡)
@@ -43,9 +54,13 @@ export default function TopologyUbPoolStep() {
             NVL72 全液冷 (120 kW)
           </button>
         </div>
-        <div className="vlm-slider-row">
-          <span className="mono">{`单机柜供电上限 P_b：${rackKW} kW → ${rack.cooling}`}</span>
-          <input type="range" min="30" max="150" step="10" value={rackKW} onChange={(e) => setRackKW(Number(e.target.value))} />
+        <div className="sub-toolbar" style={{ marginTop: 6, marginBottom: 4 }}>
+          <span className="mono" style={{ fontSize: '0.72rem', color: 'var(--ink-subtle)' }}>{`供电上限 P_b：${rackKW} kW → ${rack.cooling}`}</span>
+          {[40, 80, 120].map((kw) => (
+            <button key={kw} type="button" className={`seg-btn ${rackKW === kw ? 'active' : ''}`} onClick={() => setRackKW(kw)}>
+              {`${kw} kW`}
+            </button>
+          ))}
         </div>
 
         <div className="vlm-kpi-grid">
@@ -66,10 +81,14 @@ export default function TopologyUbPoolStep() {
 
       {/* Lab B: UB vs RoCE State + Memory Pool Window */}
       <div className="panel-box">
-        <div className="mono panel-kicker">实验 B · Unified Bus 连接状态压缩（A=8 进程/节点） & 远端内存池在途窗口</div>
-        <div className="vlm-slider-row">
-          <span className="mono">{`集群节点数 H：${hosts} 台（网卡 SRAM 缓存上限 256 KiB）`}</span>
-          <input type="range" min="8" max="256" step="8" value={hosts} onChange={(e) => setHosts(Number(e.target.value))} />
+        <div className="mono panel-kicker">协议拆解 · Unified Bus 连接状态压缩（A=8 进程/节点） & 远端内存池在途窗口</div>
+        <div className="sub-toolbar" style={{ marginBottom: 8 }}>
+          <span className="mono" style={{ fontSize: '0.72rem', color: 'var(--ink-subtle)' }}>{`节点数 H：${hosts} 台（SRAM 256 KiB）`}</span>
+          {[8, 32, 64, 192].map((h) => (
+            <button key={h} type="button" className={`seg-btn ${hosts === h ? 'active' : ''}`} onClick={() => setHosts(h)}>
+              {`${h} 台`}
+            </button>
+          ))}
         </div>
 
         <div className="vlm-kpi-grid">

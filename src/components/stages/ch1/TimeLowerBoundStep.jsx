@@ -54,7 +54,7 @@ export default function TimeLowerBoundStep() {
       <div className="panel-box">
         <div className="race-header">
           <div>
-            <div className="mono panel-kicker">实验 · DeepSeek-70B（8-bit 近似 70 GB）@ 单张 H100 · 单用户 Decode (B=1)</div>
+            <div className="mono panel-kicker">物理赛跑 · DeepSeek-70B（8-bit 近似 70 GB）@ 单张 H100 · 单用户 Decode (B=1)</div>
             <p className="panel-desc-sm">
               试试花同样的钱升级下面三项中的一项，看看哪一项能让生成速度真正翻倍？
             </p>

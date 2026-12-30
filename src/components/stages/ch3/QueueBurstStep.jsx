@@ -53,9 +53,9 @@ export default function QueueBurstStep() {
           前两章算的都是静止单次账，可线上请求偏偏爱扎堆。因为<strong>闲时的空闲算力存不进银行</strong>，第 1 分钟富余的能力直接蒸发，第 2 分钟洪峰一超线就会瞬间排成 4 分钟长队。
         </p>
         <div className="step-lead-meta">
-          <span><code>TTFT（首字延迟）</code>= 从发请求到吐出第 1 个字（含排队）</span>
-          <span><code>TPOT（字间延迟）</code>= 之后每生成一个字平均隔多久</span>
-          <span><code>p95</code>= 最慢那 5% 用户的等待线，避免平均值掩盖堵车</span>
+          <span><code>TTFT</code>= Time To First Token（首字延迟：发出请求到吐出第 1 个字，含排队）</span>
+          <span><code>TPOT</code>= Time Per Output Token（字间延迟：之后每吐 1 个字平均隔多久）</span>
+          <span><code>p95</code>= 95th Percentile（最慢那 5% 用户的等待线，防止平均值掩盖堵车）</span>
         </div>
       </div>
 

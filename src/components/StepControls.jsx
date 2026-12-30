@@ -1,7 +1,14 @@
-import { useEffect, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, Gauge, Pause, Play, RotateCcw } from 'lucide-react';
-import SystemModelAnchor from './SystemModelAnchor.jsx';
+import { useContext, useEffect, useRef } from 'react';
+import { ChevronLeft, ChevronRight, Eye } from 'lucide-react';
+import SystemModelAnchor, { HardwareLensContext } from './SystemModelAnchor.jsx';
 
+/**
+ * Slim single-row step navigator with golden reading order:
+ * 1) Unified step pills (auto-centered on mobile) + compact Prev/Next buttons
+ * 2) Default-collapsed 1-line SystemModelAnchor hardware lens
+ * 3) Top takeaway conclusion + optional shape badges
+ * 4) Optional reading guide right above the interactive stage canvas
+ */
 export default function StepControls({
   steps,
   stepIndex,
@@ -12,26 +19,17 @@ export default function StepControls({
   onStepVisited,
   children,
 }) {
-  const [playing, setPlaying] = useState(false);
-  const [slowMode, setSlowMode] = useState(false);
+  const pillsRef = useRef(null);
   const visitedRef = useRef(false);
+  const { setStepIndex } = useContext(HardwareLensContext);
 
   useEffect(() => {
-    if (!playing) return undefined;
-    const timer = setInterval(() => {
-      onStepChange((prev) => {
-        if (prev >= steps.length - 1) return prev;
-        return prev + 1;
-      });
-    }, slowMode ? 4000 : 2200);
-    return () => clearInterval(timer);
-  }, [playing, slowMode, steps.length, onStepChange]);
+    setStepIndex(stepIndex);
+  }, [stepIndex, setStepIndex]);
 
   useEffect(() => {
-    if (playing && stepIndex >= steps.length - 1) {
-      setPlaying(false);
-    }
-  }, [playing, stepIndex, steps.length]);
+    visitedRef.current = false;
+  }, [locatorId]);
 
   useEffect(() => {
     if (stepIndex >= steps.length - 1 && !visitedRef.current) {
@@ -40,120 +38,111 @@ export default function StepControls({
     }
   }, [stepIndex, steps.length, onStepVisited]);
 
-  const current = steps[stepIndex] || steps[0];
+  useEffect(() => {
+    const activeEl = pillsRef.current?.querySelector('.step-pill.active');
+    if (activeEl && pillsRef.current.scrollWidth > pillsRef.current.clientWidth) {
+      activeEl.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+    }
+  }, [stepIndex]);
 
-  const handleReset = () => {
-    setPlaying(false);
-    onStepChange(0);
-  };
+  const current = steps[stepIndex] || steps[0];
+  const goPrev = () => onStepChange(Math.max(0, stepIndex - 1));
+  const goNext = () => onStepChange(Math.min(steps.length - 1, stepIndex + 1));
 
   return (
     <div className="step-shell">
-      {locatorId && <SystemModelAnchor activeChId={locatorId} stepIndex={stepIndex} onJumpChapter={onJumpChapter} />}
-
-      <div className="step-toolbar">
-        <div className="btn-group">
-          <button
-            type="button"
-            className="ctrl-btn"
-            onClick={() => {
-              setPlaying(false);
-              onStepChange(Math.max(0, stepIndex - 1));
-            }}
-            disabled={stepIndex === 0}
-          >
-            <ChevronLeft size={14} /> 上一步
-          </button>
-
-          <button
-            type="button"
-            className={`ctrl-btn ${playing ? 'playing' : 'primary'}`}
-            onClick={() => {
-              if (!playing && stepIndex >= steps.length - 1) {
-                onStepChange(0);
-              }
-              setPlaying((p) => !p);
-            }}
-          >
-            {playing ? (
-              <>
-                <Pause size={13} /> 暂停
-              </>
-            ) : (
-              <>
-                <Play size={13} /> {stepIndex >= steps.length - 1 ? '重播' : '自动播放'}
-              </>
-            )}
-          </button>
-
-          <button
-            type="button"
-            className="ctrl-btn"
-            onClick={() => {
-              setPlaying(false);
-              onStepChange(Math.min(steps.length - 1, stepIndex + 1));
-            }}
-            disabled={stepIndex === steps.length - 1}
-          >
-            下一步 <ChevronRight size={14} />
-          </button>
-
-          <button type="button" className="ctrl-btn" onClick={handleReset} title="回到第一步">
-            <RotateCcw size={13} /> 重置
-          </button>
+      <div className="step-nav-bar">
+        <div className="step-pills" ref={pillsRef} role="tablist" aria-label="本章小节切换">
+          {steps.map((s, idx) => (
+            <button
+              key={s.title}
+              type="button"
+              role="tab"
+              aria-selected={idx === stepIndex}
+              className={`step-pill ${idx === stepIndex ? 'active' : idx < stepIndex ? 'visited' : ''}`}
+              onClick={() => onStepChange(idx)}
+            >
+              <span className="mono">{idx + 1}.</span>
+              <span>{s.short || s.title}</span>
+            </button>
+          ))}
         </div>
 
-        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
-          <button
-            type="button"
-            className={`speed-btn ${slowMode ? 'active' : ''}`}
-            onClick={() => setSlowMode((s) => !s)}
-          >
-            <Gauge size={12} />
-            <span>{slowMode ? '0.5× 慢速' : '1× 标准'}</span>
-          </button>
-          <span className="mono" style={{ fontSize: 11.5, color: 'var(--ink-subtle)' }}>
+        <div className="step-nav-actions">
+          <span className="mono step-counter">
             {stepIndex + 1} / {steps.length}
           </span>
+          <button
+            type="button"
+            className="step-arrow-btn"
+            onClick={goPrev}
+            disabled={stepIndex === 0}
+            aria-label="上一节"
+          >
+            <ChevronLeft size={14} />
+            <span>上一节</span>
+          </button>
+          <button
+            type="button"
+            className="step-arrow-btn is-next"
+            onClick={goNext}
+            disabled={stepIndex === steps.length - 1}
+            aria-label="下一节"
+          >
+            <span>下一节</span>
+            <ChevronRight size={14} />
+          </button>
         </div>
       </div>
 
-      <div className="step-pills">
-        {steps.map((s, idx) => (
-          <button
-            key={s.title}
-            type="button"
-            className={`step-pill ${idx === stepIndex ? 'active' : idx < stepIndex ? 'visited' : ''}`}
-            onClick={() => {
-              setPlaying(false);
-              onStepChange(idx);
-            }}
-          >
-            <span>{idx + 1}.</span>
-            <span>{s.short || s.title}</span>
-          </button>
-        ))}
-      </div>
+      {locatorId && (
+        <SystemModelAnchor
+          activeChId={locatorId}
+          stepIndex={stepIndex}
+          onJumpChapter={onJumpChapter}
+        />
+      )}
 
       <div className="step-explain">
-        <div className="step-explain-head">
-          <div className="step-explain-text">
-            <h4 className="step-explain-title">{current.title}</h4>
-            {current.desc && <p className="step-explain-desc">{current.desc}</p>}
-          </div>
-          {shapes.length > 0 && (
-            <div className="shape-ribbon">
-              {shapes.map((item) => (
-                <span key={item.label} className={`shape-badge ${item.tone || ''}`}>
-                  {item.label}
-                </span>
-              ))}
-            </div>
+        <div className="step-explain-text">
+          {current.takeaway ? (
+            <>
+              <div className="step-takeaway-line">
+                <span className="step-takeaway-label mono">核心结论</span>
+                <strong className="step-takeaway-text">{current.takeaway}</strong>
+              </div>
+              {current.desc && <p className="step-explain-desc">{current.desc}</p>}
+            </>
+          ) : (
+            <>
+              <h4 className="step-explain-title">{current.title}</h4>
+              {current.desc && <p className="step-explain-desc">{current.desc}</p>}
+            </>
           )}
         </div>
+        {shapes.length > 0 && (
+          <div className="shape-ribbon" aria-label="当前关键指标">
+            {shapes.map((item) => (
+              <span key={item.label} className={`shape-badge ${item.tone || ''}`}>
+                {item.label}
+              </span>
+            ))}
+          </div>
+        )}
       </div>
 
-      <div className="stage-canvas">{children}</div>
+      <div className="stage-canvas">
+        {current.guide && (
+          <div className="read-guide-bar">
+            <Eye size={13} className="read-guide-icon" aria-hidden="true" />
+            <span>
+              <strong>怎么看：</strong>
+              {current.guide}
+            </span>
+          </div>
+        )}
+        {children}
+      </div>
     </div>
   );
 }

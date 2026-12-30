@@ -60,11 +60,27 @@ export default function RlAndDeadlineFinaleStep({ onJumpChapter }) {
         <p>
           最后把所有约束叠到真实拍板上：RL 训推切换改一下释放顺序就能从爆卡 <code>83.3 GiB</code> 降回 <strong>59.3 GiB</strong>，异步 RL 若样本保留率跌破 <strong>q* = 73.3%</strong> 反而比同步更慢；而在 30 天内训完 100B token，32 张 4090 要 <strong>34.3 天</strong>超时，<strong>48 张（24.6 天）</strong>才是唯一稳过方案。
         </p>
+        <div className="step-lead-meta">
+          <span><code>RL</code>（Reinforcement Learning，强化学习后训练）</span>
+          <span><code>Rollout</code>（推理生成回答样本）/ <code>Routing Replay</code>（记录 MoE 路由索引供训练复现）</span>
+          <span><code>MFU</code>（Model FLOPs Utilization，模型算力利用率）</span>
+        </div>
+      </div>
+
+      <div className="explain-grid">
+        <div className="explain-card">
+          <strong style={{ color: '#d4735e' }}>底层原理：为何“顺序”和“保留率”比买卡更关键？</strong>
+          <p>RL 后训练要反复在“推理生成（Rollout）”和“梯度更新”之间切换。如果还没释放旧训练状态就把权重与 KV 池全堆进 HBM，瞬间冲到 <code>83.3 GiB</code> 爆卡；改一下顺序（先载推理权重 → 释放训练 → 再分 KV 池）峰值只有 <code>59.3 GiB</code>。而异步 RL 虽然把生成与学习重叠，但如果策略过时导致样本保留率 <code>q &lt; 73.3%</code>，白算的废样本反而拖慢有效进度。</p>
+        </div>
+        <div className="explain-card">
+          <strong style={{ color: '#63d48c' }}>破局机制与工程代价</strong>
+          <p>真实工期估算永远不能只拿理论算力除：必须把计划停顿 <code>T_0</code>（5 天调试）、Checkpoint 保存与故障重做损耗 <code>(1 + L)</code>、以及网络预取失效暴露出来的等待全算进总账。外推到万亿参数规模时，MFU 从 40% 提升到 50%，就能让 16,384 张 B200 从超时（94.2 天）变为稳稳过线（75.4 天）。</p>
+        </div>
       </div>
 
       {/* Lab A: RL Pipeline & Async Retention & Shared H100 Swap */}
       <div className="panel-box">
-        <div className="mono panel-kicker">实验 A · RL 三阶段瓶颈、共享 H100 切换顺序与异步保留率 q* = 73.3%</div>
+        <div className="mono panel-kicker">机制拆解 · RL 三阶段瓶颈、共享 H100 切换顺序与异步保留率 q* = 73.3%</div>
         <div className="sub-toolbar">
           <button type="button" className={`seg-btn ${swapOrder === 'naive' ? 'active' : ''}`} onClick={() => setSwapOrder('naive')}>
             朴素顺序 (83.3 GiB 爆卡 ✗)
@@ -231,7 +247,7 @@ export default function RlAndDeadlineFinaleStep({ onJumpChapter }) {
 
       {/* Lab B: 32 vs 48 RTX 4090 30-day Deadline Simulator */}
       <div className="panel-box">
-        <div className="mono panel-kicker">实验 B · 100B token 30 天工期沙盘（RTX 4090 集群 · 含 5 天计划停顿）</div>
+        <div className="mono panel-kicker">工期推演 · 100B token 30 天工期沙盘（RTX 4090 集群 · 含 5 天计划停顿）</div>
         <div className="sub-toolbar">
           <button type="button" className={`seg-btn ${gpus === 32 ? 'active' : ''}`} onClick={() => setGpus(32)}>32 卡 (4 台)</button>
           <button type="button" className={`seg-btn ${gpus === 48 ? 'active' : ''}`} onClick={() => setGpus(48)}>48 卡 (6 台)</button>
@@ -242,9 +258,13 @@ export default function RlAndDeadlineFinaleStep({ onJumpChapter }) {
             {sharedNic ? '8 卡共用 1 张 200G' : '每卡独立 1 张 200G'}
           </button>
         </div>
-        <div className="vlm-slider-row">
-          <span className="mono">{`单卡计算效率 MFU = ${mfuPct}%`}</span>
-          <input type="range" min="30" max="50" step="2" value={mfuPct} onChange={(e) => setMfuPct(Number(e.target.value))} />
+        <div className="sub-toolbar" style={{ marginTop: 4, marginBottom: 4 }}>
+          <span className="mono" style={{ fontSize: '0.72rem', color: 'var(--ink-subtle)' }}>{`单卡计算效率 MFU = ${mfuPct}%：`}</span>
+          {[34, 40, 46, 50].map((v) => (
+            <button key={v} type="button" className={`seg-btn ${mfuPct === v ? 'active' : ''}`} onClick={() => setMfuPct(v)}>
+              {`${v}%`}
+            </button>
+          ))}
         </div>
 
         <div className="ch4-stacked-wrap" style={{ marginTop: 6 }}>
@@ -281,7 +301,7 @@ export default function RlAndDeadlineFinaleStep({ onJumpChapter }) {
 
       {/* Lab C: 1T Dense 20T Tokens on 16,384 GPUs */}
       <div className="panel-box">
-        <div className="mono panel-kicker">实验 C · 外推万亿模型（1T 参数 × 20T token · 16,384 卡 · 90 天期限）</div>
+        <div className="mono panel-kicker">规模外推 · 万亿模型（1T 参数 × 20T token · 16,384 卡 · 90 天期限）</div>
         <div className="sub-toolbar">
           <button type="button" className={`seg-btn ${mfu1T === 40 ? 'active' : ''}`} onClick={() => setMfu1T(40)}>MFU = 40%</button>
           <button type="button" className={`seg-btn ${mfu1T === 50 ? 'active' : ''}`} onClick={() => setMfu1T(50)}>MFU = 50%</button>
@@ -319,12 +339,12 @@ p &\ge \left\lceil \frac{6ND}{P\eta T} \right\rceil
 \end{aligned}`}
             summary="MFU 差 10 个百分点（40%→50%），直接决定 16,384 张 B200 训完 1T 模型是 94.2 天超时还是 75.4 天稳过！"
           >
-            <FormulaDetailFold title="公式里每一项对应现实中的哪笔开销？" tag="工期拆账" tone="#d4735e" defaultOpen={false}>
-              <ul>
-                <li><code>T_0</code>：计划停顿时间（如实验 B 里留出的 <code>5 天</code> 调试与切换）。</li>
-                <li><code>⌈D/b⌉ · t_s</code>：总 token 数除以全局 batch 得到步数，乘以每步耗时 <code>t_s</code>。</li>
-                <li><code>(1 + L)</code>：叠加 Checkpoint 保存与故障重做的平均附加损失比例（Young-Daly 算出的百分比）。</li>
-                <li><code>6ND / (P η T)</code>：Dense Transformer 训练总算力约为 <code>6ND</code> FLOPs，除以单卡峰值 <code>P</code>、实测效率 <code>η</code>（MFU）与可用秒数 <code>T</code>，向上取整就是卡数硬下界。</li>
+            <FormulaDetailFold title="符号逐项拆解：公式里每一项对应现实中的哪笔开销？" tag="工期拆账" tone="#d4735e" defaultOpen={false}>
+              <ul className="formula-sym-list">
+                <li><strong><code>T_0</code></strong>：不可避免的计划停顿时间（如本节留出的 <code>5 天</code> 调试、参数切换与数据核验）。</li>
+                <li><strong><code>⌈D / b⌉ · t_s</code></strong>：总 token 数 <code>D</code> 除以全局 batch <code>b</code>（向上取整）得出训练总步数，乘以每步实测耗时 <code>t_s</code>。</li>
+                <li><strong><code>(1 + L)</code></strong>：叠加 Checkpoint 保存与故障重做的平均附加时间损失比例（来自上一节的 Young-Daly 模型）。</li>
+                <li><strong><code>6ND / (P η T)</code></strong>：Dense Transformer 每 token 每参数训练约 <code>6</code> FLOPs（前向 2 + 反向 4），除以单卡峰值算力 <code>P</code>、实测效率 <code>η</code>（MFU）与可用总秒数 <code>T</code>，向上取整即为最少卡数下界。</li>
               </ul>
             </FormulaDetailFold>
           </FormulaStepCard>

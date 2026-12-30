@@ -26,15 +26,25 @@ export default function OverlapOrderingStep() {
           好网络不仅要快，还要能<strong>把通信藏进反向计算背后</strong>：只要分桶提前在 <code>17 ms</code> 发射且 <code>1.3 ms</code> 内跑完，总步长纹丝不动 <strong>22.0 ms</strong>；同时只对真正有依赖的“数据 A → 标志 B”做 Release-Acquire 保序，放开无关的预取块 C 避免全局锁阻塞。
         </p>
         <div className="step-lead-meta">
-          <span>
-            口径说明（为何本节是 <strong>A = 16</strong> 而第 6 章是 <code>A = 8</code>？）：第 6 章假设每台 8 卡主机跑 <code>A = 8</code> 个进程（1 卡 1 进程）；本节压力测试改用更高的进程密度 <code>A = 16</code>（例如每卡 2 个工作进程/通信 Rank），两两建链状态随 <code>A²</code> 剧增，导致 RoCE 仅连 <strong>23 个节点</strong>就爆 256 KiB 网卡 SRAM（UB 仍可撑到 <strong>2,428 个节点</strong>）。
-          </span>
+          <span><code>Overlap</code>（通信计算重叠）/ <code>Release-Acquire</code>（精确依赖保序原语，替代全局 Fence）</span>
+          <span>口径说明：本节压力测试取每主机 <code>A = 16</code> 进程（两两建链状态随 <code>A²</code> 剧增），故 RoCE 仅 <strong>23 节点</strong>就爆 256 KiB SRAM（UB 撑到 <strong>2,428 节点</strong>）。</span>
+        </div>
+      </div>
+
+      <div className="explain-grid">
+        <div className="explain-card">
+          <strong style={{ color: '#52d1a0' }}>底层原理：为何“早发一点点”就能把通信时间归零？</strong>
+          <p>反向传播从输出层往输入层逐层算出梯度，最先算好的那批梯度没必要等整张网全算完才传。按层分桶（Bucket）提前在 <code>17 ms</code> 发射梯度同步，只要在反向收尾前（<code>20 ms</code>）传完，通信耗时就会被计算<strong>100% 藏在背后</strong>。</p>
+        </div>
+        <div className="explain-card">
+          <strong style={{ color: '#7ab3f8' }}>破局机制与工程代价</strong>
+          <p>内存一致性上，强全局栅栏（Fence）会把毫无关系的预取块 C 也拦下来干等；改用 <strong>Release-Acquire</strong> 只锁住真正有先后因果的“数据 A → 标志 B”，释放独立流水并发。硬件代价则是网卡片上状态不能随节点数平方爆炸，否则缓存溢出退化回慢速主存。</p>
         </div>
       </div>
 
       {/* Lab A: 6-Scenario Compute-Comm Overlap Timeline */}
       <div className="panel-box">
-        <div className="mono panel-kicker">实验 A · 反向计算 (20 ms) + 梯度 AllReduce 重叠 6 工况时间线</div>
+        <div className="mono panel-kicker">时序重叠 · 反向计算 (20 ms) + 梯度 AllReduce 重叠 6 工况时间线</div>
         <div className="sub-toolbar">
           {OVERLAP_SCENARIOS.map((s) => (
             <button key={s.id} type="button" className={`seg-btn ${scId === s.id ? 'active' : ''}`} onClick={() => setScId(s.id)}>
@@ -101,7 +111,7 @@ export default function OverlapOrderingStep() {
 
       {/* Lab B: Ordering Relaxation & NIC SRAM Overflow */}
       <div className="panel-box">
-        <div className="mono panel-kicker">实验 B · 交接顺序放宽（A→B 独立于 C） & 网卡 256 KiB SRAM 溢出节点数</div>
+        <div className="mono panel-kicker">保序与状态 · 交接顺序放宽（A→B 独立于 C） & 网卡 256 KiB SRAM 溢出节点数</div>
         <div className="sub-toolbar">
           <button type="button" className={`seg-btn ${!relaxed ? 'active' : ''}`} onClick={() => setRelaxed(false)}>
             强顺序绑死 (全局 Fence)

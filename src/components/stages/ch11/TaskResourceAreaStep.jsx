@@ -28,11 +28,26 @@ export default function TaskResourceAreaStep() {
         <p>
           Agent 工具沙箱的瓶颈常出人意料：48 核机器 CPU 才用到 <strong>30 核（62.5%）</strong>，但因为每项任务大部分时间都在等模型回复，沙箱一直躺着白占内存——按 Little 定律稳态同时常驻 <strong>300 个环境 × 2 GiB = 600 GiB</strong>，直接爆穿 <code>358 GiB</code>。只要模型一变慢，工具一核没多算也会跟着爆内存；改成“每轮重建”就能一口气压回 <strong>180 GiB</strong>。
         </p>
+        <div className="step-lead-meta">
+          <span><code>Little 定律</code>（Little's Law：稳态平均数量 = 到达率 λ × 平均驻留时长 T）</span>
+          <span><code>Sandbox</code>（隔离沙箱环境：运行 Agent 代码/工具的安全容器或微虚拟机）</span>
+        </div>
+      </div>
+
+      <div className="explain-grid">
+        <div className="explain-card">
+          <strong style={{ color: '#7ab3f8' }}>底层原理：为何 CPU 没满、内存却先爆？</strong>
+          <p>每个任务只跑 3 秒工具，但要等 27 秒模型回复。如果不释放沙箱，一个 <code>2 GiB</code> 的环境就得白白躺满 <code>30 s</code>（占用面积 <code>60 GiB·s</code>）。按 Little 定律乘以到达率 <code>10/s</code>，机房里同时堆着 <code>300</code> 个“正在睡觉”的环境——模型只要一变慢，驻留时间拉长，沙箱内存立刻跟着炸锅。</p>
+        </div>
+        <div className="explain-card">
+          <strong style={{ color: '#52d1a0' }}>破局机制与工程代价</strong>
+          <p>改用“每轮工具执行前提前 2 秒重建、用完立刻销毁”后，驻留面积从 <code>60</code> 砍到 <code>18 GiB·s</code>，总内存稳稳压回 <code>180 GiB</code>。代价是如果工具需要保留跨轮大状态（如启动好的数据库），就不能无脑销毁，要结合下一节的只读页共享与暂停恢复策略。</p>
+        </div>
       </div>
 
       {/* Lab A: Interactive 3-Round Task Timeline & Memory Area */}
       <div className="panel-box">
-        <div className="mono panel-kicker">实验 A · 单项任务三轮时间线与环境内存驻留面积（m5d.metal · 48 核 / 358 GiB）</div>
+        <div className="mono panel-kicker">机制拆解 · 单项任务三轮时间线与环境内存驻留面积（m5d.metal · 48 核 / 358 GiB）</div>
         <div className="sub-toolbar">
           <button type="button" className={`seg-btn ${modelS === 6 ? 'active' : ''}`} onClick={() => setModelS(6)}>
             快速服务 6 s/轮 (21 s)
@@ -141,8 +156,12 @@ export default function TaskResourceAreaStep() {
             summary="每秒进来 10 个任务、每个占环境 30 秒，稳态下机器里就同时躺着 300 个环境（600 GiB）！"
             liveStrip={<span>{`当前：每项任务 ${cur.envAreaGiBS} GiB·s × 10/s = ${cur.memGiB.toFixed(0)} GiB`}</span>}
           >
-            <FormulaDetailFold title="为什么“GiB·s 面积”比单看内存大小更管用？" tag="面积直觉" tone="#7ab3f8" defaultOpen={false}>
-              <p>每个环境占 <code>2 GiB</code>、躺了 <code>30 s</code>，占用面积是 <code>60 GiB·s</code>。把“等待模型”那 21 秒从驻留期里踢掉后，面积缩到 <code>18 GiB·s</code>——只要到达率 <code>λ</code> 不变，机器上的平均内存消耗就等比例缩到 <code>30%</code>。</p>
+            <FormulaDetailFold title="符号逐项拆解：为何“GiB·s 面积”比单看内存大小更管用？" tag="面积直觉" tone="#7ab3f8" defaultOpen={false}>
+              <ul className="formula-sym-list">
+                <li><strong><code>λ_env</code>（到达率）</strong>：每秒新启动多少项 Agent 任务（本例为 <code>10 任务/秒</code>）。</li>
+                <li><strong><code>T̄_env</code>（平均驻留时长）</strong>：一个环境从占内存到释放的秒数（始终驻留 <code>30 s</code>，每轮重建仅 <code>9 s</code>）。</li>
+                <li><strong>面积 <code>M · T̄_env × λ_env</code></strong>：单个环境占 <code>2 GiB × 30 s = 60 GiB·s</code>；踢掉等模型那 21 秒后面积缩到 <code>18 GiB·s</code>，机器平均内存直接等比例降到 <strong><code>30%</code></strong>。</li>
+              </ul>
             </FormulaDetailFold>
           </FormulaStepCard>
           <FormulaBridge>
@@ -160,8 +179,12 @@ T_{\mathrm{task}} &= T_{\mathrm{queue}} + T_{\mathrm{prepare}} + T_{\mathrm{comm
 \end{aligned}`}
             summary="三轮工具总共才 3 秒，把准备工作藏进模型调用里之后，决定能否卡进 24 秒期限的只剩模型速度。"
           >
-            <FormulaDetailFold title="为什么 DSec 敢给 CPU 做超卖？">
-              <p>DeepSeek DSec 线上统计发现，90% 的沙箱平均 CPU 利用率不到 5%（大部分时间干等模型），所以单台机器才能稳跑 3,200 个容器或 800 个 microVM——真正的天花板是内存！</p>
+            <FormulaDetailFold title="符号逐项拆解：为何 DSec 敢给 CPU 做高倍超卖？" tag="超卖逻辑" tone="#eab354" defaultOpen={false}>
+              <ul className="formula-sym-list">
+                <li><strong><code>T_queue + T_prepare + T_commit</code></strong>：一次任务在真正循环之外的固定开支（排队、环境准备、结果提交）。</li>
+                <li><strong><code>∑(T_model,r + T_tool,r)</code></strong>：共 <code>R=3</code> 轮“等模型 + 跑工具”之和。三轮工具加起来才 <code>3 s</code>，其余 <code>90%</code> 时间 CPU 都在睡觉。</li>
+                <li><strong>工程启示</strong>：DeepSeek DSec 统计发现 90% 沙箱平均 CPU 利用率不到 <code>5%</code>，所以单机敢跑 <code>3,200</code> 容器或 <code>800</code> microVM——真正的天花板永远是内存面积！</li>
+              </ul>
             </FormulaDetailFold>
           </FormulaStepCard>
         </div>

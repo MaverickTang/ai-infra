@@ -65,7 +65,7 @@ export default function TensorRingTreeStep() {
 
       {/* Lab A: Ring vs Tree 680 KiB crossover */}
       <div className="panel-box">
-        <div className="mono panel-kicker">实验 A · 8 卡 H100 Ring vs Tree AllReduce（α = 0.822 μs, B = 450 GB/s）</div>
+        <div className="mono panel-kicker">机制拆解 · 8 卡 H100 Ring vs Tree AllReduce（α = 0.822 μs, B = 450 GB/s）</div>
         <div className="sub-toolbar">
           <button type="button" className={`seg-btn ${msgKiB === 10 ? 'active' : ''}`} onClick={() => setMsgKiB(10)}>
             Decode 小包 (10 KiB)
@@ -262,7 +262,7 @@ export default function TensorRingTreeStep() {
 
       {/* Lab B: Qwen3-32B TP1 -> TP16 */}
       <div className="panel-box">
-        <div className="mono panel-kicker">实验 B · Qwen3-32B (128K Decode) TP 扩展：为什么多花一倍卡反而更慢？</div>
+        <div className="mono panel-kicker">机制拆解 · Qwen3-32B (128K Decode) TP 扩展：为什么多花一倍卡反而更慢？</div>
         <div className="sub-toolbar">
           {TP_SCALING_32B.map((r) => (
             <button key={r.tp} type="button" className={`seg-btn ${selectedTp === r.tp ? 'active' : ''}`} onClick={() => setSelectedTp(r.tp)}>
@@ -354,8 +354,8 @@ T_{\mathrm{tree}} &= 2\log_2 n \cdot \left(\alpha + \frac{M}{B}\right)
                   8 卡 H100 NVLink 取 <code>α = 0.822 μs</code>、<code>B = 450 GB/s</code>。<code>n</code> 为参与归约的卡数，<code>M</code> 为消息字节数。
                 </div>
                 <div className="formula-subcard">
-                  <div className="formula-subcard-title" style={{ color: '#eab354' }}>2(n−1) 与 2 log₂(n)</div>
-                  Ring 需先 <code>n−1</code> 步归约散播再 <code>n−1</code> 步全收集（共 <code>14</code> 步），但每步只传 <code>M/n</code>；Tree 沿二叉树上下各 <code>log₂n</code> 步（共 <code>6</code> 步），每步传整块 <code>M</code>。
+                  <div className="formula-subcard-title" style={{ color: '#eab354' }}>2(n−1) 与 2(n−1)/n 的直观含义</div>
+                  Ring 把消息切成 <code>n</code> 份：先跑 <code>n−1</code> 步 Reduce-Scatter（归约散播，每步传 <code>M/n</code>）算出各自分片之和，再跑 <code>n−1</code> 步 AllGather（全收集，每步传 <code>M/n</code>）拼回完整结果，总计每卡收发 <code>2(n−1)/n · M</code>（n=8 时为 <code>1.75M</code>）；Tree 上下各 <code>log₂n</code> 步（共 <code>6</code> 步），每步传整块 <code>M</code>。
                 </div>
                 <div className="formula-subcard">
                   <div className="formula-subcard-title" style={{ color: '#d4735e' }}>令两者相等解出交点 M*</div>

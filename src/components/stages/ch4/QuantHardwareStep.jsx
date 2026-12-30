@@ -47,19 +47,19 @@ export default function QuantHardwareStep() {
     <div className="stage-stack">
       <Ch4FormulaLadder activeStage={3} />
 
-      <div className="step-lead" style={{ '--lead-tone': '#52d1a0' }}>
-        <p>
-          既然搬 1 字节又慢又费电，最直接的办法是把 2 字节权重压成 1 字节（FP8）甚至 <strong>0.5 字节（MXFP4）</strong>，每 32 个数配 1 字节缩放系数保精度。但若写成“先还原 BF16 写回显存、再读回来算”，总流量反暴涨到 <strong>72.5 MiB</strong>，比不量化还慢一倍多。
-        </p>
+      <div className="step-lead step-lead-compact" style={{ '--lead-tone': '#52d1a0' }}>
         <div className="step-lead-meta">
-          <span><code>分组缩放（Group Scaling）</code>= 每 g 个低精度数共用 1 个高精度比例尺</span>
-          <span><code>W4A16</code>= 权重 4-bit + 激活 16-bit（Decode 提带宽）</span>
+          <span><code>BF16</code>= Brain Float 16（16 位脑浮点，2 B，训练基准）</span>
+          <span><code>FP8 / MXFP4</code>= 8 位浮点 / 微缩放 4 位浮点（每 32 数共用 1 B 比例尺）</span>
+          <span><code>INT4</code>= 4 位对称整数（刻度仅 [-7, 7]）</span>
+          <span><code>GEMM</code>= General Matrix Multiply（通用矩阵乘法）</span>
+          <span><code>W4A16 / W8A8</code>= 权重 4 位激活 16 位 / 权重激活双 8 位量化</span>
         </div>
       </div>
 
       {/* Lab A: Bit slicing & Group Scaling Volume */}
       <div className="panel-box">
-        <div className="mono panel-kicker">实验 A · 数值比特结构与 4096×4096 矩阵（16M 参数）真实显存体积</div>
+        <div className="mono panel-kicker">比特拆解 · 数值格式结构与 4096×4096 矩阵（16M 参数）真实显存体积</div>
 
         <div className="sub-toolbar">
           {QUANT_FORMATS.map((q) => (
@@ -113,7 +113,7 @@ export default function QuantHardwareStep() {
 
       {/* Lab A2: 4-Number Outlier INT4 Group Scaling Toy */}
       <div className="panel-box">
-        <div className="mono panel-kicker">实验 A2 · 4 数字离群值量化交互玩具（为什么非要分组缩放？）</div>
+        <div className="mono panel-kicker">原理玩具 · 4 数字离群值量化对照（为什么非要分组缩放？）</div>
 
         <div className="sub-toolbar">
           <button
@@ -266,7 +266,7 @@ export default function QuantHardwareStep() {
 
       {/* Lab B: Fused vs Unfused Dequant + Decode vs Prefill Selector */}
       <div className="panel-box">
-        <div className="mono panel-kicker">实验 B · 片上随路反量化 vs 落盘灾难 + 何时必须“双量化”</div>
+        <div className="mono panel-kicker">访存对决 · 片上随路反量化 vs 落盘灾难 + 何时必须“双量化”</div>
 
         <div className="sub-toolbar">
           <button type="button" className={`seg-btn ${!fused ? 'active' : ''}`} onClick={() => setFused(false)}>
@@ -385,6 +385,54 @@ export default function QuantHardwareStep() {
               : '瓶颈已经切到算力峰值！W4A16 还原后还是跑 BF16 矩阵核，速度几乎不变（甚至因为多了反量化指令略慢）。这时必须用 FP8 / W8A8 / MXFP4「激活+权重双量化」才能解锁 2×–4× 的低精度 Tensor Core 吞吐！'}
           </span>
         </div>
+        <div className="explain-grid">
+          <div className="explain-card tone-ok">
+            <h4 className="explain-card-title">用白话看懂：为啥反量化一落盘就变“负优化”？</h4>
+            <div className="explain-card-body">
+              <p>
+                把压缩包裹搬进 <strong>HBM 显存</strong>旁边后，如果先派一个算子拆包还原成 32 MiB 大 BF16 <strong>再塞回显存仓库</strong>，然后再让矩阵乘算子从仓库重新读出来——一来一回白白多搬 <strong>64 MiB</strong>。
+              </p>
+              <p>
+                <strong>正确做法（融合）</strong>：在芯片片上寄存器里边读 4-bit 边乘比例尺，还原完直接喂给计算核，绝不写回显存。
+              </p>
+            </div>
+          </div>
+          <div className="explain-card tone-q">
+            <h4 className="explain-card-title">4096×4096 矩阵（16M 参）总显存流量对照</h4>
+            <div className="data-table-wrap" style={{ marginTop: 4 }}>
+              <table className="data-table is-compact">
+                <thead>
+                  <tr>
+                    <th>方案</th>
+                    <th>总流量</th>
+                    <th>相对 BF16</th>
+                    <th>适用阶段</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>BF16 基准</td>
+                    <td className="mono">32.0 MiB</td>
+                    <td className="mono">1.00×</td>
+                    <td>训练 / 精度标杆</td>
+                  </tr>
+                  <tr>
+                    <td>MXFP4 融合</td>
+                    <td className="mono" style={{ color: '#63d48c' }}>8.5 MiB</td>
+                    <td className="mono" style={{ color: '#63d48c' }}>0.27× (省73%)</td>
+                    <td>Decode 带宽受限</td>
+                  </tr>
+                  <tr>
+                    <td>MXFP4 未融合</td>
+                    <td className="mono" style={{ color: '#d4735e' }}>72.5 MiB</td>
+                    <td className="mono" style={{ color: '#d4735e' }}>2.27× (反慢!)</td>
+                    <td>反面教材（严禁）</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
       </div>
 
       {/* Collapsible FormulaFlow */}
@@ -410,10 +458,22 @@ V_W &= \frac{n \times b}{8} + \frac{n}{g} \times s
               </span>
             }
           >
-            <FormulaDetailFold title="每个符号含义" tag="符号含义" tone="#52d1a0" defaultOpen={false}>
-              <div className="formula-subgrid">
-                <div className="formula-subcard"><div className="formula-subcard-title" style={{ color: '#7ab3f8' }}>n, b</div>总参数量 n = 4096×4096 ≈ 16.78M；每个权重占 b 个比特（<code>÷8</code> 换算成字节）。</div>
-                <div className="formula-subcard"><div className="formula-subcard-title" style={{ color: '#eab354' }}>g, s</div>分组大小 g（如 MXFP4 每 32 个一组），每组缩放因子占 s 字节（1 B）。</div>
+            <FormulaDetailFold title="每个符号与 ÷ / × 含义" tag="符号 + 运算" tone="#52d1a0" defaultOpen={false}>
+              <div className="formula-breakdown">
+                <ul className="formula-sym-list">
+                  <li className="formula-sym-item">
+                    <span className="formula-sym-badge">n × b ÷ 8</span>
+                    <span className="formula-sym-text"><strong>量化权重本体</strong>：<code>n = 4096² ≈ 16.78M</code> 个参数 × 每个 <code>b = 4</code> 比特 ÷ 8 转字节 = <code>8.0 MiB</code>。</span>
+                  </li>
+                  <li className="formula-sym-item">
+                    <span className="formula-sym-badge">(n ÷ g) × s</span>
+                    <span className="formula-sym-text"><strong>分组缩放元数据</strong>：MXFP4 每 <code>g = 32</code> 个数共用 1 个 <code>s = 1 B</code> 比例尺 → 额外 <code>0.5 MiB</code>（总 8.5 MiB，占 6.25%）。</span>
+                  </li>
+                  <li className="formula-sym-item">
+                    <span className="formula-sym-badge">未融合代价</span>
+                    <span className="formula-sym-text">若先写回再重读 BF16：<code>8.5 + 32.0 + 32.0 = 72.5 MiB</code>，比直接读 BF16 膨胀 <code>2.27×</code>。</span>
+                  </li>
+                </ul>
               </div>
             </FormulaDetailFold>
           </FormulaStepCard>
@@ -437,10 +497,18 @@ y_j &\approx \sum_g a_g b_{g,j} \left(\sum_{k \in g} q_{x,k} q_{w,kj}\right)
             summary="括号里全是 4-bit 或 8-bit 的低精度乘加，硬件矩阵单元一次就能高吞吐吞掉整组；出括号后再乘上这一组的浮点缩放因子 a_g · b_{g,j}，加进 FP32 累加器保住精度。"
             liveStrip={<span className="mono">动态激活量化（g=128）可把相对 L2 误差压在 &lt; 2%，但必须和前序算子融合以免多搬一次激活。</span>}
           >
-            <FormulaDetailFold title="为什么必须把缩放因子提到括号外面？" tag="算子直觉" tone="#7ab3f8" defaultOpen={false}>
-              <div className="formula-subgrid">
-                <div className="formula-subcard"><div className="formula-subcard-title" style={{ color: '#7ab3f8' }}>括号内 q_x · q_w</div>同一组里所有元素共用同一个缩放比例，直接用 4-bit/8-bit 矩阵核高速做整数/低精度点积。</div>
-                <div className="formula-subcard"><div className="formula-subcard-title" style={{ color: '#eab354' }}>括号外 a<sub>g</sub> · b<sub>g,j</sub></div>等一整组累加完再乘一次高精度缩放因子，既保住动态范围，又只花极少浮点乘法指令。</div>
+            <FormulaDetailFold title="为什么必须把缩放因子提到括号外面？" tag="符号 + 分配律" tone="#7ab3f8" defaultOpen={false}>
+              <div className="formula-breakdown">
+                <ul className="formula-sym-list">
+                  <li className="formula-sym-item">
+                    <span className="formula-sym-badge">q_x, q_w</span>
+                    <span className="formula-sym-text"><strong>括号内低精度点积</strong>：同一组 <code>g</code> 里的激活 <code>q_x</code> 和权重 <code>q_w</code> 都是 4-bit/8-bit，低精度 Tensor Core 可以高速整组累加。</span>
+                  </li>
+                  <li className="formula-sym-item">
+                    <span className="formula-sym-badge">a<sub>g</sub> · b<sub>g,j</sub></span>
+                    <span className="formula-sym-text"><strong>括号外浮点还原</strong>：借乘法分配律把比例尺提到求和号外，整组只做 1 次高精度乘法再加进 FP32 累加器，又快又稳。</span>
+                  </li>
+                </ul>
               </div>
             </FormulaDetailFold>
           </FormulaStepCard>
